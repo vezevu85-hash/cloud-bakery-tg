@@ -31,7 +31,7 @@ body {
 body.busy #app { pointer-events: none; }
 button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
 button:focus-visible { outline: 4px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 9px var(--ink); }
-img, .actor canvas, .slot > canvas { display: block; pointer-events: none; }
+img { display: block; pointer-events: none; }
 .icon { width: 1.35em; height: 1.35em; flex: none; }
 
 #app {
@@ -42,9 +42,14 @@ img, .actor canvas, .slot > canvas { display: block; pointer-events: none; }
 @media (min-width: 481px) and (min-height: 700px) { #app { height: calc(100% - 40px); border-radius: 28px; } }
 .screen { position: absolute; inset: 0; display: flex; flex-direction: column; padding: calc(var(--pad-top) + 10px) 12px calc(var(--pad-bottom) + 12px); }
 
-/* Живой размытый фон экрана «3 в ряд»: снимок и поверх него лучи с огоньками */
-#scenery, #scenery canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-#scenery::after { content: ''; position: absolute; inset: 0; background: radial-gradient(120% 75% at 50% 48%, #fff0 55%, #4a1a1e66); }
+/* Холст игры: под всем интерфейсом, непрозрачный, без фильтров и смешивания в CSS */
+#game { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
+#meter { position: absolute; z-index: 40; left: 6px; top: calc(var(--pad-top) + 60px); padding: 3px 6px; pointer-events: none; font: 10px/1.3 ui-monospace, Menlo, Consolas, monospace; color: #fff; background: #1a0c30a8; border-radius: 6px; }
+#meter:empty { display: none; }
+/* На поле счётчик лежит над лотком бустеров, на низких экранах — в шапке: не закрывает ни цели, ни клетки */
+#app:has(#match:not([hidden])) #meter { top: auto; bottom: calc(var(--pad-bottom) + 132px); }
+@media (max-height: 640px) { #app:has(#match:not([hidden])) #meter { bottom: auto; top: calc(var(--pad-top) + 8px); left: 62px; } }
+.version { margin-top: -4px; text-align: center; font-size: 12px; opacity: .6; }
 
 /* Общие кнопки */
 .btn, .round, .booster, #btn-play, #btn-book, #order .go, .shop li button, .skip { transition: transform .11s cubic-bezier(.3, 1.6, .5, 1); }
@@ -75,50 +80,14 @@ img, .actor canvas, .slot > canvas { display: block; pointer-events: none; }
 #btn-settings { margin-left: auto; }
 .hud, .dock { position: relative; z-index: 2; }
 .dock { margin-top: auto; }
-.stage-wrap { --lift: 56px; position: absolute; inset: 0; overflow: hidden; container-type: size; background: #f6dcc4; }
-.has-night .stage-wrap { background: #4f4687; }
+.stage-wrap { --lift: 56px; position: absolute; inset: 0; overflow: hidden; container-type: size; }
 /* Сцена 9:16 закрывает экран целиком и приподнята, чтобы мостик не прятался за кнопками */
 #stage {
   position: absolute; left: 50%; bottom: var(--lift); translate: -50% 0;
   width: max(100cqw, (100cqh - var(--lift)) * 9 / 16); aspect-ratio: 1125 / 2000; transform-origin: 60% 71%;
 }
-/* Слои параллакса. Сдвиг задаёт BakeryFx каждый кадр, двигается только transform */
-.layer { position: absolute; inset: 0; will-change: transform; }
-.layer > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.layer.terrace > canvas { top: auto; bottom: 0; height: calc(100% * 630 / 1920); }
-.layer.sky, .layer.pagoda, .layer.terrace > canvas { pointer-events: none; } .layer.pagoda .slot { pointer-events: auto; }
-#stage canvas[id] { position: absolute; pointer-events: none; }
-/* Смешивание слоя со всей сценой дорого для WebView: на телефоне свет ложится обычным наложением */
-#fx-light { mix-blend-mode: screen; } .fx-mobile #fx-light, .fx-normal #fx-light { mix-blend-mode: normal; } .fx-normal #fx-light { opacity: .8; }
-.rope { position: absolute; inset: 0; width: 100%; height: 100%; } .lamp { position: absolute; will-change: transform; }
-.slot, .actor { position: absolute; }
-.slot .object, .actor .body img, .actor .body canvas { width: 100%; height: 100%; object-fit: contain; }
-.slot .object { transform-origin: 50% 100%; }
-/* Тени: длинная мягкая от солнца и плотная у самой опоры. Ночью расходятся от двери пагоды */
-.slot::before, .slot::after, .actor::before, .actor::after { content: ''; position: absolute; border-radius: 50%; pointer-events: none; }
-.slot::before, .actor::before { inset: auto -6% -5%; height: 26%; background: radial-gradient(closest-side, #3d1a0c96, #3d1a0c4d 55%, #3d1a0c00); transform: translate(15%, 4%) skewX(-24deg); }
-.slot::after, .actor::after { inset: auto 6% -2%; height: 12%; background: radial-gradient(closest-side, #2a0f08c8, #2a0f0866 60%, #2a0f0800); }
-.has-night .slot::before, .has-night .actor::before { background: radial-gradient(closest-side, #0c0830c0, #0c083060 55%, #0c083000); transform: translate(var(--away), 26%) scaleY(1.35); }
-.actor::before { bottom: -20%; } .actor::after { bottom: -15%; }
-.slot[data-id=lanterns]::before, .slot[data-id=lanterns]::after, .slot[data-id=bridge]::after { display: none; }
-.slot .object, .actor .body, .perch { z-index: 1; }
-.slot .object { position: relative; }
-.slot[data-id=lanterns] .object { width: 100%; height: 100%; }
-.slot { cursor: pointer; }
-.actor:active .body { transform: scale(1.05, .93); }
-.slot[data-id=sakura] .object { animation: sway 7s ease-in-out infinite; }
-.actor .body { display: block; height: 100%; transform-origin: 50% 100%; animation: breathe 2.6s ease-in-out infinite; }
-.actor[data-who=yue] .body { animation-delay: -1.1s; } .actor[data-who=guest] .body { animation-delay: -1.8s; }
-.perch { position: absolute; left: -9%; bottom: -25%; width: 118%; }
-/* Ночной цвет предметов и героев запекает Bakery.dusk() */
-/* Говорящий сейчас виден крупно в диалоге, поэтому его копию на террасе прячем */
-.actor { transition: opacity .18s; }
-#stage[data-speaking=bao] .actor[data-who=bao], #stage[data-speaking=yue] .actor[data-who=yue], #stage[data-speaking=guest] .actor[data-who=guest] { opacity: 0; }
-@keyframes sway { 0%, 100% { rotate: -1.3deg; } 50% { rotate: 1.3deg; } }
-@keyframes breathe { 0%, 100% { scale: 1 1; } 50% { scale: 1.015 .975; } }
-/* Поданное блюдо на столике */
-.on-table { position: absolute; left: 61.8%; top: 74.4%; z-index: 8; transform: translate(-50%, -50%); opacity: 0; pointer-events: none; }
-.on-table .dish { height: 40px; }
+/* Сцену рисует BakeryFx на холсте, здесь остались прозрачные кнопки предметов и героев */
+.slot, .actor { position: absolute; cursor: pointer; }
 /* Облачко заказа: висит над гостем, хвостик смотрит на него */
 #order {
   position: absolute; right: 12px; bottom: calc(var(--lift) + max(100cqw, (100cqh - var(--lift)) * 9 / 16) * 16 / 9 * .4); width: 172px; z-index: 3; padding: 8px 10px 10px;
@@ -135,7 +104,6 @@ img, .actor canvas, .slot > canvas { display: block; pointer-events: none; }
 .dish .food { position: absolute; inset: 0 6% 20%; display: flex; justify-content: center; align-items: flex-end; }
 .dish .food img { height: 92%; margin: 0 -7%; } .dish.n1 .food img { height: 108%; } .dish.n3 .food img { height: 78%; margin: 0 -9%; }
 .dish.n3 .food img:nth-child(2) { translate: 0 -16%; }
-.plate-fly { left: 0; top: 0; will-change: transform; } .plate-fly .dish { height: 66px; }
 .hearts { display: flex; gap: 3px; } .hearts .icon { width: 22px; height: 22px; }
 .dock { display: flex; gap: 10px; }
 #btn-book {
@@ -160,8 +128,7 @@ img, .actor canvas, .slot > canvas { display: block; pointer-events: none; }
 #level-name { flex: 1; line-height: 1.2; font-size: 15px; } #level-name b { display: block; font-size: 21px; }
 .score { text-align: right; font-size: 14px; line-height: 1.15; } .score b { display: block; font-size: 21px; font-variant-numeric: tabular-nums; }
 .panel {
-  display: flex; align-items: center; gap: 12px; margin-top: 10px; padding: 7px; border: 3px solid var(--line); border-radius: 24px;
-  background: linear-gradient(#fffdf6, #fff2dc 55%, #f0d2a4); box-shadow: var(--gloss), inset 0 -5px 6px -2px #c98d4a80, var(--lift-m);
+  display: flex; align-items: center; gap: 12px; margin-top: 10px; padding: 7px; border: 3px solid transparent;   /* подложку рисует BoardSkin.bakePanel */
 }
 #moves {
   width: 82px; height: 68px; flex: none; display: grid; place-content: center; text-align: center; font-size: 14px; line-height: 1;
@@ -176,49 +143,7 @@ img, .actor canvas, .slot > canvas { display: block; pointer-events: none; }
 .goal b { height: 24px; display: grid; place-items: center; } .goal b .icon { width: 24px; height: 24px; }
 .board-wrap { position: relative; flex: 0 1 calc(min(100vw, 480px) - 16px); min-height: 0; margin: 10px -4px; container-type: size; display: grid; place-items: center; }
 #board { position: relative; width: min(100cqw, 100cqh); aspect-ratio: 1; touch-action: none; cursor: pointer; }
-.frame, .cells, .tiles, .covers { position: absolute; inset: 12px; width: calc(100% - 24px); height: calc(100% - 24px); }
-/* Лаковую рамку и клетки рисует BoardSkin. Холст шире клеток на поле вокруг */
-.frame canvas { position: absolute; pointer-events: none; }
-.tiles { overflow: hidden; } .covers { pointer-events: none; }
-.cells { display: grid; grid-template: repeat(var(--n), 1fr) / repeat(var(--n), 1fr); }
-.cell { position: relative; }
-.flour { position: absolute; inset: 1%; width: 98%; height: 98%; }
-.tile { position: absolute; left: 0; top: 0; width: calc(100% / var(--n)); height: calc(100% / var(--n)); }
-/* Тень остаётся на месте, пока фишка подпрыгивает */
-.tile::before { content: ''; position: absolute; inset: 58% 8% 1%; border-radius: 50%; background: radial-gradient(closest-side, #1c0408b8, #1c040866 58%, #1c040800); }
-.tile .inner { position: relative; width: 100%; height: 100%; padding: 4%; } .tile img { width: 100%; height: 100%; }
-.tile.selected { z-index: 2; } .tile.selected .inner { background: #ffffff55; border-radius: 28%; box-shadow: inset 0 0 0 3px var(--gold); }
-.tile.matched { z-index: 3; } .tile.matched .inner { background: radial-gradient(#fff6c8, #ffc93c00 70%); }
-.tile.special .inner { padding: 0; }
-.tile.wind_arrow .inner { padding: 7%; }   /* стрелки остаются внутри клетки */
-.tile.special .inner::before { content: ''; position: absolute; inset: 2%; border-radius: 50%; background: radial-gradient(#fff3b8b0, #ffc93c00 70%); animation: glow 1.5s ease-in-out infinite; }
-.tile.special img { position: relative; }
-.tile.wind_arrow.v img { transform: rotate(90deg); }
-.tile.rainbow_lotus .inner::before { background: radial-gradient(#ffffffc0, #ffb8e280 45%, #a7e8ff00 72%); }
-@keyframes glow { 50% { transform: scale(1.18); opacity: .6; } }
-#board.aiming { cursor: crosshair; } #board.aiming::before { content: ''; position: absolute; inset: -6px; border-radius: 30px; box-shadow: 0 0 0 3px #fff3a8, 0 0 26px 8px #ffc93c; animation: aim 1s ease-in-out infinite; }
-@keyframes aim { 50% { opacity: .45; } }
-/* Препятствия поверх клеток, предметы и выходы для них */
-.cover, .exit { position: absolute; left: 0; top: 0; width: calc(100% / var(--n)); height: calc(100% / var(--n)); }
-.cover span { position: relative; display: block; width: 100%; height: 100%; }
-.cover img { position: absolute; inset: 0; width: 100%; height: 100%; }
-/* Лёд прозрачнее к середине, чтобы фишка под ним читалась; у двойной глазури сверху лежит вторая плитка */
-.ice img { -webkit-mask: radial-gradient(#0003 30%, #0009 60%, #000 78%); mask: radial-gradient(#0003 30%, #0009 60%, #000 78%); }
-.ice.hp2 img + img { inset: 9%; width: 82%; height: 82%; transform: rotate(90deg); }
-.box::before { content: ''; position: absolute; inset: 60% 2% -3%; border-radius: 50%; background: radial-gradient(closest-side, #1c0408d0, #1c040800); }
-.tile.item { z-index: 1; } .tile.item .inner { padding: 5%; } .tile.item img { animation: beckon 1.5s ease-in-out infinite; }
-@keyframes beckon { 50% { transform: translateY(5%) scale(1.07); } }
-.exit .icon { position: absolute; left: 28%; bottom: -30%; width: 44%; height: 44%; animation: exit .9s ease-in-out infinite; }
-@keyframes exit { 50% { transform: translateY(22%) scale(1.22); } }
-.tile.hint { z-index: 2; } .tile.hint .inner { animation: hint .9s ease-in-out infinite; }
-@keyframes hint { 0%, 100% { transform: none; } 50% { transform: translate(var(--dx), var(--dy)) scale(1.08); } }
-#combo {
-  position: absolute; left: 50%; top: 42%; opacity: 0; pointer-events: none; z-index: 5; white-space: nowrap;
-  font-size: 40px; line-height: 1; font-weight: 700; text-align: center; color: #fff3cf; -webkit-text-stroke: 8px var(--line); paint-order: stroke fill;
-}
-#combo small { display: block; font-size: .7em; }
-#combo.x3 { color: #ffc93c; font-size: 46px; }
-#combo.x4 { color: #fff27a; font-size: min(40px, 9.6cqw); -webkit-text-stroke-color: #b3261e; }
+#board.aiming { cursor: crosshair; }
 #helper { flex: 1 1 0; min-height: 0; max-height: 132px; display: flex; align-items: flex-end; gap: 6px; overflow: hidden; margin-top: auto; }
 #helper .who { height: 100%; aspect-ratio: 1; flex: none; margin-left: -14px; } #helper .who img { width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; }
 #helper p {
@@ -281,8 +206,6 @@ img, .actor canvas, .slot > canvas { display: block; pointer-events: none; }
 .shop li button .icon { width: 18px; height: 18px; } .shop li button.poor { background: linear-gradient(#f6ede0, #e2d1b9); color: var(--red-d); }
 .shop li button.owned { background: linear-gradient(#fff, #f3dcbb); } .shop li button.worn { color: #fff; background: linear-gradient(#3f9d80, #26806a 48%, #17594a); }
 .shop p { padding-top: 7px; font-size: 14px; } .shop p:empty { display: none; }
-.actor .bow { display: none; } .has-bow .actor .bow { display: block; }
-.actor .body { position: relative; } .actor .body .bow { position: absolute; left: 32%; top: 62%; width: 30%; height: 20%; }
 .unknown { width: 60px; height: 36px; flex: none; display: grid; place-items: center; font-weight: 700; font-size: 20px; background: var(--cream-d); border-radius: 12px; }
 
 /* ---------- Диалоги ---------- */
@@ -309,10 +232,8 @@ img, .actor canvas, .slot > canvas { display: block; pointer-events: none; }
 /* Ниже окон (20) и диалогов (30): частицы никогда не закрывают текст */
 #fx { position: absolute; inset: 0; z-index: 15; overflow: hidden; pointer-events: none; }
 #fx > * { position: absolute; }
-#board-fx { left: 0; top: 0; width: 100%; height: 100%; }
 .confetti { width: 10px; height: 15px; border-radius: 3px; }
 .flyer img { width: 100%; height: 100%; }
-.float { z-index: 1; white-space: nowrap; font-size: 25px; color: #fff; -webkit-text-stroke: 6px var(--line); paint-order: stroke fill; } .float.big { font-size: 34px; color: var(--gold); }
 
 /* Невысокие экраны (Telegram с шапкой, iPhone SE) */
 @media (max-height: 700px) {
@@ -326,4 +247,4 @@ img, .actor canvas, .slot > canvas { display: block; pointer-events: none; }
 }
 /* Совсем низкие: реплики Юэ уступают место полю */
 @media (max-height: 640px) { #helper { display: none; } #match .tray { margin-top: auto; } }
-@media (prefers-reduced-motion: reduce) { .slot .object, .actor .body, #moves.low, #modal, .card, #board.aiming::before, .tile.special .inner::before, .tile.item img, .exit .icon { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { #moves.low, #modal, .card { animation: none !important; } }

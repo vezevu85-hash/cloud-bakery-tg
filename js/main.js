@@ -9,7 +9,6 @@ const App = {
     this.screens[this.current]?.hide?.();
     this.current = name;
     for (const id of Object.keys(this.screens)) $('#' + id).hidden = id !== name;
-    $('#scenery').hidden = name !== 'match';
     this.screens[name].enter();
   },
 };
@@ -20,7 +19,9 @@ const App = {
   Telegram_.init();
   Save.load();
   await window.cssReady;
-  Quality.apply();
+  Stage.init();
+  Spr.init();
+  Meter.apply();
   $('#btn-settings').innerHTML = icon('gear');
   $('#btn-pause').innerHTML = icon('pause');
   $('#btn-book .pic').innerHTML = icon('book');
@@ -39,6 +40,5 @@ const App = {
   await wait(280);
   App.show('bakery');
   Loader.later(Bakery.laterArt());
-  await wait(1500);
-  Fx.warm();
+  document.fonts.load("700 40px 'Balsamiq Sans'", 'Вкусно 0+×').catch(() => {}).then(() => Spr.prepare());
 })();

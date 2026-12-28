@@ -44,6 +44,7 @@ const Loader = {
       if (e.image !== image) return;                  // пока грузилась, игрок нажал «Повторить»
       const late = e.state === 'failed';
       if (own) { broken.delete(e.key); if (url !== e.key) moved.set(e.key, url); }
+      if (/tiles|blockers|items|meta|(happy|excited|calm|smug)\./.test(e.key)) uploads.push(e.ref);   // нужна холсту: отправим на видеочип заранее
       this.settle(e, 'ok');
       if (late) BakeryFx.rebake();
     };

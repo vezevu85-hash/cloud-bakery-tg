@@ -31,6 +31,7 @@ const Match = {
   },
   leave() { this.session++; this.locked = true; this.clearHint(); this.disarm(); },
   hide() { BoardSkin.stop(); },
+  tiles: [], covers: [], flour: new Uint8Array(0),    // что нарисовано на поле; рисует BoardSkin
 
   /* Картинки, без которых поле текущего заказа будет пустым */
   levelArt() {
@@ -48,21 +49,14 @@ const Match = {
     this.score = 0;
     this.selected = this.drag = null;
     this.flights = [];            // фишки, которые сейчас летят к целям
-    this.nodes = new Map();       // id фишки → DOM-узел
+    this.nodes = new Map();       // id фишки → её вид на поле
+    this.tiles.length = 0;
 
-    const n = level.size;
-    this.boardEl.style.setProperty('--n', n);
-    const { board } = this, cells = board.allCells().filter(({ r, c }) => board.isCell(r, c));
-    this.boardEl.innerHTML = `${BoardSkin.html()}<div class="cells"></div><div class="tiles"></div><div class="covers"></div>`;
-    $('.cells', this.boardEl).innerHTML = board.allCells().map(({ r, c }) => board.isCell(r, c)
-      ? `<div class="cell ${(r + c) % 2 ? 'odd' : ''}" data-cell="${r}-${c}">${this.flourHtml(board.flour[r][c])}</div>` : '<i></i>').join('');
-    $('.covers', this.boardEl).innerHTML = cells.map(({ r, c }) => {
-      const place = `style="transform:${this.posOf(r, c)}"`;
-      return (board.glaze[r][c] || board.steamer_box[r][c] ? `<div class="cover" data-cover="${r}-${c}" ${place}>${this.coverHtml(r, c)}</div>` : '') +
-        (level.drop && r === board.bottom ? `<div class="exit" ${place}>${icon('exit')}</div>` : '');
-    }).join('');
+    const n = level.size, { board } = this, cells = board.allCells().filter(({ r, c }) => board.isCell(r, c));
+    this.flour = Uint8Array.from(board.flour.flat());
+    this.covers = cells.filter(({ r, c }) => board.glaze[r][c] || board.steamer_box[r][c])
+      .map(({ r, c }) => ({ r, c, type: board.glaze[r][c] ? 'glaze' : 'steamer_box', hp: board.glaze[r][c] || board.steamer_box[r][c], pose: newPose() }));
     this.eachPiece((piece, r, c) => this.addTile(piece, r, c));
-    BoardSkin.start(this.boardEl, cells, n);
 
     $('#level-name').innerHTML = `<b>Уровень ${level.number}</b>${level.name}`;
     $('#goals').innerHTML = this.goals.map(g => `<div class="goal" data-type="${g.type}">${img(this.goalArt(g.type))}<b></b></div>`).join('');
@@ -73,22 +67,18 @@ const Match = {
     this.renderScore();
     this.say('smug', `Заказ ${this.order.guest.of}. ${this.goalText()}`);
 
+    BoardSkin.start(this.boardEl, cells, n);         // после вёрстки: здесь один раз читаются размеры
+
     // Поле «насыпается» по столбцам
     this.eachPiece((piece, r, c) => {
-      animate(this.nodes.get(piece.id).firstChild, [{ transform: 'translateY(-60%) scale(.3)', opacity: 0 }, { transform: 'scale(1.08,.92)', opacity: 1, offset: 0.75 }, { transform: 'none' }],
-        { duration: 320, delay: c * 28 + (n - r) * 22, fill: 'backwards', easing: 'ease-out' });
+      Tween.run(this.nodes.get(piece.id).inner, this.POUR, { duration: 320, delay: c * 28 + (n - r) * 22, back: true, easing: 'out' });
     });
     return this.session;
   },
 
   /* ---------- Отрисовка ---------- */
-  flourHtml: hp => hp ? img(ASSETS.blockers['flour' + hp], 'flour') : '',
-  /* Глазурь прозрачна посередине, второй слой ложится сверху. Целая пароварка держит два удара, треснувшая — один */
-  coverHtml(r, c) {
-    const { glaze, steamer_box: box } = this.board, { blockers } = ASSETS;
-    if (glaze[r][c]) return `<span class="ice hp${glaze[r][c]}">${img(blockers.glaze).repeat(glaze[r][c])}</span>`;
-    return box[r][c] ? `<span class="box">${img(box[r][c] > 1 ? blockers.steamer : blockers.steamerCracked)}</span>` : '';
-  },
+  POUR: [key(0, -.6, .3, .3, 0, 0, 0), key(0, 0, 1.08, .92, 0, 1, .75), key(0, 0, 1, 1, 0, 1, 1)],
+  cover(r, c) { return this.covers.find(o => o.r === r && o.c === c && o.hp); },
   eachPiece(fn) {
     this.board.grid.forEach((row, r) => row.forEach((piece, c) => { if (piece) fn(piece, r, c); }));
   },
@@ -104,29 +94,21 @@ const Match = {
     const text = [collect && `собираем ${collect}`, ...this.goals.map(g => chores[g.type])].filter(Boolean).join(', ');
     return text[0].toUpperCase() + text.slice(1) + '.';
   },
-  posOf: (r, c) => `translate(${c * 100}%,${r * 100}%)`,
+  /* Вид фишки: клетка (r, c), сдвиг от неё at, сжатия и повороты inner */
   addTile(piece, r, c) {
-    const node = el('div', 'tile');
+    const node = { r, c, at: newPose(), inner: newPose(), z: 0, hx: 0, hy: 0, selected: false, matched: false, hint: false, gone: false };
     this.paintTile(node, piece);
-    node.style.transform = this.posOf(r, c);
     this.nodes.set(piece.id, node);
-    $('.tiles', this.boardEl).append(node);
+    this.tiles.push(node);
     return node;
   },
   paintTile(node, piece) {
-    if (piece.item) {
-      node.className = 'tile item';
-      node.innerHTML = `<div class="inner">${img(ASSETS.items[piece.item])}</div>`;
-      return;
-    }
-    node.className = `tile ${piece.special ? `special ${piece.special} ${piece.dir || ''}` : ''}`;
-    node.innerHTML = `<div class="inner">${img(piece.special ? ASSETS.specials[piece.special] : ASSETS.tiles[piece.type])}</div>`;
+    node.item = piece.item || null; node.special = piece.special || null; node.dir = piece.dir || null;
+    node.ref = piece.item ? ASSETS.items[piece.item] : piece.special ? ASSETS.specials[piece.special] : ASSETS.tiles[piece.type];
+    node.pic = null; node.matched = false; node.z = piece.item ? 1 : 0;
   },
   nodeAt({ r, c }) { return this.nodes.get(this.board.grid[r][c].id); },
-  cellCenter(r, c) {
-    const b = this.boardEl.firstChild.getBoundingClientRect(), s = b.width / this.level.size;
-    return [b.left + (c + 0.5) * s, b.top + (r + 0.5) * s];
-  },
+  cellCenter(r, c) { return BoardSkin.center(r, c); },
   renderGoal(i) {
     const node = $$('#goals .goal')[i], left = this.shown[i];
     node.classList.toggle('done', left === 0);
@@ -140,7 +122,7 @@ const Match = {
     Sound.pop();
     const node = $$('#goals .goal')[i];
     animate(node, [[1, 1], [1.4, .8], [.84, 1.24], [1.14, .94], [.97, 1.03], [1, 1]].map(k => ({ transform: `scale(${k})` })), { duration: 420, easing: 'ease-out' });
-    Fx.burst(...Fx.center($('img', node)), GOLD, 4, 26, 'spark');
+    Fx.burst(...BoardSkin.goals[i], GOLD, 4, 26, 'spark');
   },
   renderMoves() {
     $('#moves b').textContent = this.moves;
@@ -154,8 +136,7 @@ const Match = {
 
   /* ---------- Ввод: свайп или два нажатия ---------- */
   cellFrom(e) {
-    const b = this.boardEl.firstChild.getBoundingClientRect(), n = this.level.size;
-    const c = Math.floor((e.clientX - b.left) / b.width * n), r = Math.floor((e.clientY - b.top) / b.height * n);
+    const { X, Y, cell } = BoardSkin, { box } = Stage, c = Math.floor((e.clientX - box.left - X) / cell), r = Math.floor((e.clientY - box.top - Y) / cell);
     return this.board.isCell(r, c) ? { r, c } : null;
   },
   onDown(e) {
@@ -176,7 +157,7 @@ const Match = {
     if (this.locked || !this.drag || !e.isPrimary) return;
     const { cell, x, y } = this.drag;
     const dx = e.clientX - x, dy = e.clientY - y;
-    const step = this.boardEl.clientWidth / this.level.size * 0.38;
+    const step = BoardSkin.cell * 0.4;
     if (Math.max(Math.abs(dx), Math.abs(dy)) < step) return;
     const to = Math.abs(dx) > Math.abs(dy) ? { r: cell.r, c: cell.c + Math.sign(dx) } : { r: cell.r + Math.sign(dy), c: cell.c };
     this.drag = null;
@@ -186,30 +167,31 @@ const Match = {
   /* Глазурь и пароварку не сдвинуть: показываем это и подсказываем, что делать */
   nudgeCover({ r, c }) {
     this.unselect();
-    const node = $(`[data-cover="${r}-${c}"]`, this.boardEl);
-    if (!node?.firstChild) return;
+    const node = this.cover(r, c);
+    if (!node) return;
     Sound.bad();
-    animate(node.firstChild, [0, -5, 5, -3, 0].map(x => ({ transform: `translateX(${x}px)` })), { duration: 240 });
+    Tween.run(node.pose, [0, -.11, .11, -.07, 0].map(x => key(x)), { duration: 240 });
     this.say('grumpy', this.board.glaze[r][c] ? 'Глазурь держит крепко. Собери ряд рядом или прямо с этой фишкой.' : 'Это пароварка. Собери ряд вплотную к ней.');
   },
   select(cell) {
     this.unselect();
     this.selected = cell;
     const node = this.nodeAt(cell);
-    node.classList.add('selected');
-    animate(node.firstChild, [{ transform: 'none' }, { transform: 'scale(1.16,.84)' }, { transform: 'scale(.92,1.1)' }, { transform: 'none' }], { duration: 260 });
+    node.selected = true;
+    node.z = Math.max(node.z, 2);
+    Tween.run(node.inner, [key(), key(0, 0, 1.16, .84), key(0, 0, .92, 1.1), key()], { duration: 260 });
     Sound.tap();
     Telegram_.haptic('light');
   },
   unselect() {
-    $('.tile.selected', this.boardEl)?.classList.remove('selected');
+    for (const t of this.tiles) if (t.selected) { t.selected = false; t.z = t.item ? 1 : 0; }
     this.selected = null;
   },
 
   /* ---------- Ход ---------- */
-  slide(node, from, to, duration, easing = 'ease-in-out') {
-    node.style.transform = this.posOf(to.r, to.c);
-    return animate(node, [{ transform: this.posOf(from.r, from.c) }, { transform: this.posOf(to.r, to.c) }], { duration, easing });
+  slide(node, from, to, duration, easing = 'inOut') {
+    node.r = to.r; node.c = to.c;
+    return Tween.run(node.at, [key(from.c - to.c, from.r - to.r), key()], { duration, easing, back: true });
   },
   async trySwap(a, b) {
     const mine = this.session, na = this.nodeAt(a), nb = this.nodeAt(b);
@@ -270,7 +252,7 @@ const Match = {
     }
   },
   async playItems(items) {
-    const size = this.boardEl.clientWidth / this.level.size, goal = this.goals.findIndex(g => g.type === 'drop_item');
+    const size = BoardSkin.cell, goal = this.goals.findIndex(g => g.type === 'drop_item');
     applyItems(this.goals, items);
     Sound.magic();
     Telegram_.haptic('success');
@@ -278,11 +260,11 @@ const Match = {
     await Promise.all(items.map(({ piece, r, c }) => {
       const node = this.nodes.get(piece.id), at = this.cellCenter(r, c);
       this.nodes.delete(piece.id);
-      node.style.zIndex = 6;
+      node.z = 6;
       Fx.glow(...at, size * 1.5);
       Fx.burst(...at, GOLD, 16, size * 1.5, 'spark');
-      return animate(node.firstChild, [{ transform: 'none' }, { transform: 'scale(1.45)', offset: 0.6 }, { transform: 'scale(1.3)' }], { duration: 300 }).then(() => {
-        node.remove();
+      return Tween.run(node.inner, [key(0, 0, 1, 1, 0, 1, 0), key(0, 0, 1.45, 1.45, 0, 1, .6), key(0, 0, 1.3, 1.3, 0, 1, 1)], { duration: 300, hold: true }).then(() => {
+        node.gone = true;
         if (goal >= 0) this.flyToGoal(goal, at, size * 1.2, 0, 'drop_item');
       });
     }));
@@ -291,8 +273,8 @@ const Match = {
   /* Один шаг: подсветка рядов → волны взрывов → новые особые фишки.
    * Сначала считаем время каждой волны, потом расставляем эффекты по расписанию. */
   async playStep({ groups, removed, flourHits, glazeHits, steamerHits, blasts, converted, created }, combo, before) {
-    const mine = this.session, B = BALANCE, size = this.boardEl.clientWidth / this.level.size;
-    const at = (ms, fn) => setTimeout(() => { if (mine === this.session) fn(); }, ms);
+    const mine = this.session, B = BALANCE, size = BoardSkin.cell;
+    const at = (ms, fn) => Clock.after(ms, () => { if (mine === this.session) fn(); });      // те же часы, что у анимаций
     Telegram_.haptic(combo > 1 || blasts.length ? 'medium' : 'light');
     if (combo > 1) this.showCombo(combo);
 
@@ -302,7 +284,7 @@ const Match = {
     const lastWave = Math.max(0, ...removed.map(x => x.wave), ...blasts.map(x => x.wave));
     const start = [], hit = [];
     for (let w = 0, t = groups.length ? 150 : 0; w <= lastWave; w++) {
-      const windup = Math.max(0, ...blasts.filter(b => b.wave === w).map(b => WINDUP[b.special]));
+      const windup = Math.max(0, ...blasts.filter(b => b.wave === w).map(b => WINDUP[b.special] || 0));   // глазурь под лотосом снимается без замаха
       start[w] = t;
       hit[w] = t + (quick && w > 0 ? Math.min(windup, 35) : windup);
       t = hit[w] + (quick && w > 0 ? 45 : 95);
@@ -314,16 +296,17 @@ const Match = {
       const points = (B.scorePerMatch + 50 * Math.max(0, cells.length - 3)) * combo;
       this.score += points;
       const mid = cells.reduce((s, x) => [s[0] + x.r / cells.length, s[1] + x.c / cells.length], [0, 0]);
-      Fx.text(...this.cellCenter(...mid), `+${points}`, combo > 2 ? 'big' : '');
+      Fx.points(...this.cellCenter(...mid), points, combo > 2);
       for (const { r, c } of cells) {
         const found = removed.find(x => x.r === r && x.c === c);
         if (!found) {                                    // фишка под глазурью остаётся на месте
-          animate(this.nodeAt({ r, c }).firstChild, [{ transform: 'none' }, { transform: 'scale(1.18)' }, { transform: 'none' }], { duration: 300 });
+          Tween.run(this.nodeAt({ r, c }).inner, [key(), key(0, 0, 1.18), key()], { duration: 300 });
           continue;
         }
         const node = this.nodes.get(found.piece.id);
-        node.classList.add('matched');
-        animate(node.firstChild, [{ transform: 'none' }, { transform: 'scale(1.18)' }], { duration: 150, fill: 'forwards' });
+        node.matched = true;
+        node.z = 3;
+        Tween.run(node.inner, [key(), key(0, 0, 1.18)], { duration: 150, hold: true });
       }
     }
     const blown = removed.filter(x => !groups.some(g => g.cells.some(p => p.r === x.r && p.c === x.c))).length;
@@ -335,32 +318,32 @@ const Match = {
     for (const blast of blasts) {
       const node = removed.find(x => x.r === blast.r && x.c === blast.c && x.piece.special);
       at(start[blast.wave], () => this.windUp(blast, node && this.nodes.get(node.piece.id), hit[blast.wave] - start[blast.wave]));
-      at(hit[blast.wave], () => { this.showBlast(blast, size, quick); this.shove(blast, size); });
+      at(hit[blast.wave], () => { this.showBlast(blast, size, quick); this.shove(blast); });
     }
     // Мир замирает на 40 мс перед самым сильным ударом
     const heavy = blasts.find(b => b.radius && hit[b.wave] - start[b.wave] > 100);
-    if (heavy) at(hit[heavy.wave] - 42, () => Fx.hitstop(this.boardEl, 40));
+    if (heavy) at(hit[heavy.wave] - 42, () => Fx.hitstop(40));
     if (quick) at(hit[0] - 60, () => converted.forEach(({ piece }) => {
       const node = this.nodes.get(piece.id);
-      if (node) { this.paintTile(node, piece); node.classList.add('matched'); }
+      if (node) { this.paintTile(node, piece); node.matched = true; node.z = 3; }
     }));
 
     // 3. Мука сдувается слоями
     const flourGoal = this.goals.findIndex(g => g.type === 'flour');
     for (const { r, c, left, wave } of flourHits) at(hit[wave], () => {
-      $(`[data-cell="${r}-${c}"]`, this.boardEl).innerHTML = this.flourHtml(left);
+      this.flour[r * this.level.size + c] = left;
       Fx.puffs(...this.cellCenter(r, c), 5, size * 0.55, size * 0.6);
       if (left === 0 && flourGoal >= 0) this.flyToGoal(flourGoal, this.cellCenter(r, c), size * 0.8, Math.random() * 120, 'flour');
     });
     for (const [type, hits, colors] of [['glaze', glazeHits, ['214,244,250', '140,205,222', '255,255,255']], ['steamer_box', steamerHits, ['246,208,136', '185,121,58', '122,69,36']]]) {
       const goal = this.goals.findIndex(g => g.type === type);
       for (const { r, c, left, wave } of hits) at(hit[wave] + (wave ? 0 : 90), () => {
-        const cover = $(`[data-cover="${r}-${c}"]`, this.boardEl), from = this.cellCenter(r, c);
-        cover.innerHTML = this.coverHtml(r, c);
+        const cover = this.cover(r, c), from = this.cellCenter(r, c);
+        if (cover) cover.hp = left;
         Sound.crack(type);
         Fx.burst(...from, colors, left ? 7 : 12, size * 0.95, 'shard');
         if (type === 'steamer_box') Fx.puffs(...from, 4, size * 0.4, size * 0.5, 'warm');
-        if (left && cover.firstChild) animate(cover.firstChild, [{ transform: 'none' }, { transform: 'scale(1.16) rotate(4deg)' }, { transform: 'scale(.94) rotate(-3deg)' }, { transform: 'none' }], { duration: 240 });
+        if (left && cover) Tween.run(cover.pose, [key(), key(0, 0, 1.16, 1.16, .07), key(0, 0, .94, .94, -.05), key()], { duration: 240 });
         if (!left && goal >= 0) this.flyToGoal(goal, from, size * 0.8, Math.random() * 100, type);
       });
     }
@@ -380,12 +363,11 @@ const Match = {
       at(when, () => {
         this.nodes.delete(piece.id);
         if (goal >= 0) this.flyToGoal(goal, from, size, delay, piece.type);
-        if (goal >= 0 && !merge) node.remove();
+        if (goal >= 0 && !merge) node.gone = true;
         else if (merge) {
-          this.slide(node, { r, c }, merge, 150, 'ease-in').then(() => node.remove());
+          this.slide(node, { r, c }, merge, 150, 'in').then(() => { node.gone = true; });
         } else {
-          animate(node.firstChild, [{ transform: 'scale(1.18)', opacity: 1 }, { transform: 'scale(0) rotate(40deg)', opacity: 0 }], { duration: 170, fill: 'forwards' })
-            .then(() => node.remove());
+          Tween.run(node.inner, [key(0, 0, 1.18), key(0, 0, 0, 0, .7, 0)], { duration: 170, hold: true }).then(() => { node.gone = true; });
         }
         Fx.burst(...from, fx.colors, rich ? 6 : 3, size * 0.85, fx.shape);
       });
@@ -396,13 +378,13 @@ const Match = {
       const node = this.addTile(piece, r, c);
       Sound.magic();
       Fx.burst(...this.cellCenter(r, c), TILE_FX.special.colors, 10, size, 'spark');
-      animate(node.firstChild, [{ transform: 'scale(.2) rotate(-30deg)', opacity: 0 }, { transform: 'scale(1.35)', opacity: 1, offset: 0.5 }, { transform: 'scale(.92)', offset: 0.75 }, { transform: 'none' }], { duration: 340 });
+      Tween.run(node.inner, [key(0, 0, .2, .2, -.52, 0, 0), key(0, 0, 1.35, 1.35, 0, 1, .5), key(0, 0, .92, .92, 0, 1, .75), key(0, 0, 1, 1, 0, 1, 1)], { duration: 340, back: true });
     });
-    await wait(hit[lastWave] + (created.length ? 330 : blasts.length ? 230 : 150));
+    await Clock.wait(hit[lastWave] + (created.length ? 330 : blasts.length ? 230 : 150));
   },
 
   flyToGoal(i, from, size, delay, type) {
-    const mine = this.session, target = Fx.center($('img', $$('#goals .goal')[i]));
+    const mine = this.session, target = BoardSkin.goals[i];
     const flight = Fx.fly(this.goalArt(type), from, target, size, delay)
       .then(() => { if (mine === this.session) this.scoreGoal(i); });
     this.flights.push(flight);
@@ -411,22 +393,22 @@ const Match = {
   /* Замах: бомба раздувается, лотос пускает молнии */
   windUp(blast, node, duration) {
     const from = this.cellCenter(blast.r, blast.c);
-    if (node) node.style.zIndex = 5;
+    if (node) node.z = 5;
     if (blast.special === 'rainbow_lotus') {
       Sound.magic();
       if (blast.targets?.length) Fx.lightning(from, blast.targets.map(t => this.cellCenter(t.r, t.c)));
-      if (node) animate(node.firstChild, [{ transform: 'none' }, { transform: 'scale(1.5) rotate(180deg)' }, { transform: 'scale(1.2) rotate(360deg)' }], { duration: duration || 1 });
+      if (node) Tween.run(node.inner, [key(), key(0, 0, 1.5, 1.5, 3.14), key(0, 0, 1.2, 1.2, 6.28)], { duration: duration || 1, hold: true });
     } else if (node && duration > 60) {
-      animate(node.firstChild, [{ transform: 'none' }, { transform: 'scale(1.25,.7)', offset: 0.35 }, { transform: 'scale(.85,1.3)', offset: 0.65 }, { transform: 'scale(1.55)' }], { duration, fill: 'forwards' });
+      Tween.run(node.inner, [key(0, 0, 1, 1, 0, 1, 0), key(0, 0, 1.25, .7, 0, 1, .35), key(0, 0, .85, 1.3, 0, 1, .65), key(0, 0, 1.55, 1.55, 0, 1, 1)], { duration, hold: true });
     }
   },
 
   showBlast({ special, r, c, rows, cols, radius }, size, quick) {
-    const box = this.boardEl.firstChild.getBoundingClientRect(), [x, y] = this.cellCenter(r, c);
+    const { X, Y, inner } = BoardSkin, [x, y] = this.cellCenter(r, c);
     const wide = rows.length > 1;
     if (special !== 'rolling_pin') {
-      if (rows.length) Fx.beam(box, x, y, false, size * (wide ? 2.9 : 0.9));
-      if (cols.length) Fx.beam(box, x, y, true, size * (wide ? 2.9 : 0.9));
+      if (rows.length) Fx.beam(X, Y, inner, x, y, false, size * (wide ? 2.9 : 0.9));
+      if (cols.length) Fx.beam(X, Y, inner, x, y, true, size * (wide ? 2.9 : 0.9));
       if (rows.length || cols.length) Sound.whoosh();
     }
     if (radius) {
@@ -435,25 +417,25 @@ const Match = {
       Sound.boom();
       Telegram_.haptic('heavy');
     }
-    if (radius || wide) Fx.shake(this.boardEl, quick ? 4 : radius > 1 || wide ? 11 : 6);
+    if (radius || wide) Fx.shake(quick ? 4 : radius > 1 || wide ? 11 : 6);
     if (special === 'combo') this.say('shocked', 'Бао! Не взорви мне крышу!');
   },
 
   /* Ударная волна расталкивает уцелевшие фишки: чем дальше от центра, тем позже и слабее */
-  shove({ r, c, radius }, size) {
+  shove({ r, c, radius }) {
     if (!radius || calmMotion.matches) return;
     this.eachPiece((piece, y, x) => {
       const d = Math.hypot(y - r, x - c), node = this.nodes.get(piece.id);
       if (!d || d > radius + 2.6 || !node) return;
-      const k = size * 0.3 * (1 - d / (radius + 3.2)), dx = (x - c) / d * k, dy = (y - r) / d * k;
-      animate(node.firstChild, [{ transform: 'none' }, { transform: `translate(${dx}px,${dy}px) scale(.93)`, offset: 0.3 }, { transform: `translate(${-dx * 0.3}px,${-dy * 0.3}px) scale(1.03)`, offset: 0.65 }, { transform: 'none' }],
-        { duration: 300, delay: Math.max(0, d - radius) * 34, easing: 'ease-out' });
+      const k = 0.3 * (1 - d / (radius + 3.2)), dx = (x - c) / d * k, dy = (y - r) / d * k;
+      Tween.run(node.inner, [key(0, 0, 1, 1, 0, 1, 0), key(dx, dy, .93, .93, 0, 1, .3), key(-dx * .3, -dy * .3, 1.03, 1.03, 0, 1, .65), key(0, 0, 1, 1, 0, 1, 1)],
+        { duration: 300, delay: Math.max(0, d - radius) * 34, easing: 'out' });
     });
   },
 
   /* Падение по тактам: у каждой фишки свой путь, но часы у всех общие, поэтому они не налезают друг на друга */
   playDrops(drops) {
-    const clock = tick => tick && 45 + 58 * tick, mine = this.session, size = this.boardEl.clientWidth / this.level.size;
+    const clock = tick => tick && 45 + 58 * tick, mine = this.session, size = BoardSkin.cell;
     // При большом обвале мука взлетает только из-под нижней фишки каждого столбца: она бьётся об опору
     const lowest = new Map();
     for (const { piece, path } of drops) {
@@ -464,33 +446,26 @@ const Match = {
     return Promise.all(drops.map(({ piece, path, isNew }) => {
       const last = path[path.length - 1], total = clock(last.tick);
       const node = isNew ? this.addTile(piece, last.r, last.c) : this.nodes.get(piece.id);
-      const frames = [{ transform: this.posOf(path[0].r, path[0].c), opacity: isNew ? 0 : 1, offset: 0 }];
-      path.slice(1).forEach(({ r, c, tick }, i) => {
-        const prev = path[i];
-        const start = clock(tick - 1) / total;
-        if (start > frames[frames.length - 1].offset) frames.push({ transform: this.posOf(prev.r, prev.c), opacity: isNew && !i ? 0 : 1, offset: start });
-        frames.push({ transform: this.posOf(r, c), opacity: 1, offset: clock(tick) / total });
+      const spot = (q, a, o) => key(q.c - last.c, q.r - last.r, 1, 1, 0, a, o), frames = [spot(path[0], isNew ? 0 : 1, 0)];
+      path.slice(1).forEach((q, i) => {
+        const start = clock(q.tick - 1) / total;
+        if (start > frames[frames.length - 1].o) frames.push(spot(path[i], isNew && !i ? 0 : 1, start));
+        frames.push(spot(q, 1, clock(q.tick) / total));
       });
-      node.style.transform = this.posOf(last.r, last.c);
+      node.r = last.r; node.c = last.c;
       const speed = Math.min(1, (path.length - 1) / 4), sx = 1.1 + speed * 0.13, sy = 0.88 - speed * 0.14;     // чем выше падала, тем сильнее сплющится
-      animate(node.firstChild, [{ transform: 'none' }, { transform: `translateY(${(1 - sy) * 50}%) scale(${sx},${sy})` }, { transform: 'translateY(-5%) scale(.94,1.07)' }, { transform: 'scale(1.02,.98)' }, { transform: 'none' }],
-        { duration: 250, delay: total });
-      if (dusty.has(piece.id)) setTimeout(() => { if (mine === this.session) Fx.dust(...this.cellCenter(last.r, last.c), size); }, total);
-      return animate(node, frames, { duration: total });
+      Tween.run(node.inner, [key(), key(0, (1 - sy) * .5, sx, sy), key(0, -.05, .94, 1.07), key(0, 0, 1.02, .98), key()], { duration: 250, delay: total });
+      if (dusty.has(piece.id)) Clock.after(total, () => { if (mine === this.session) Fx.dust(...this.cellCenter(last.r, last.c), size); });
+      return Tween.run(node.at, frames, { duration: total, back: true });
     }));
   },
 
   showCombo(combo) {
-    const node = $('#combo'), word = COMBO_WORDS.findLast(w => combo >= w.from);
-    node.className = 'x' + Math.min(combo, 4);
-    node.innerHTML = `${word.text}<small>×${combo}</small>`;
-    const big = 1 + Math.min(combo, 5) * 0.05;
-    animate(node, [
-      { transform: 'translate(-50%,-50%) scale(.3) rotate(-8deg)', opacity: 0 },
-      { transform: `translate(-50%,-50%) scale(${big + 0.2}) rotate(-4deg)`, opacity: 1, offset: 0.2 },
-      { transform: `translate(-50%,-50%) scale(${big}) rotate(-4deg)`, opacity: 1, offset: 0.75 },
-      { transform: `translate(-50%,-70%) scale(${big}) rotate(-4deg)`, opacity: 0 },
-    ], { duration: 950 });
+    const { text } = COMBO_WORDS.findLast(w => combo >= w.from), look = BoardSkin.combo, big = 1 + Math.min(combo, 5) * 0.05, tilt = -.07;
+    const [size, color, edge] = combo > 3 ? [Math.min(40, BoardSkin.wrapW * .096), '#fff27a', '#b3261e'] : combo > 2 ? [46, '#ffc93c', '#6a3a35'] : [40, '#fff3cf', '#6a3a35'];
+    const name = 'combo' + combo + size, pic = this[name] ||= Gfx.add(Fx.word([[text, size], ['×' + combo, size * .7]], color, edge, 8));
+    look.pic = pic; look.w = pic.w / 2; look.h = pic.h / 2;
+    Tween.run(look.pose, [key(0, 0, .3, .3, -.14, 0, 0), key(0, 0, big + .2, big + .2, tilt, 1, .2), key(0, 0, big, big, tilt, 1, .75), key(0, -.2, big, big, tilt, 0, 1)], { duration: 950 });
     if (combo >= 3) this.say(combo >= 4 ? 'happy' : 'smug', combo >= 4 ? 'Ладно, это было красиво.' : 'Хм. Неплохо, пекарь.');
   },
 
@@ -538,27 +513,25 @@ const Match = {
     await this.runTurn({ booster: booster.id, cell }, mine);
   },
   async playBooster(id, from, { r, c }) {
-    const size = this.boardEl.clientWidth / this.level.size, box = this.boardEl.firstChild.getBoundingClientRect();
+    const { cell: size, X, inner } = BoardSkin;
     const [x, y] = this.cellCenter(r, c), node = el('div', 'flyer', img(ASSETS.boosters[id]));
     node.style.width = node.style.height = size * 1.7 + 'px';
     const to = (px, py, extra = '') => `translate(calc(-50% + ${px - from[0]}px),calc(-50% + ${py - from[1]}px)) ${extra}`;
     const paths = {
       chopsticks: [to(...from, 'scale(.7)'), to(x + 18, y - 34, 'rotate(20deg)'), to(x + 4, y - 8, 'rotate(-8deg)')],
-      rolling_pin: [to(...from, 'scale(.7)'), to(box.left, y, 'rotate(45deg)'), to(box.right, y, 'rotate(45deg)')],
+      rolling_pin: [to(...from, 'scale(.7)'), to(X, y, 'rotate(45deg)'), to(X + inner, y, 'rotate(45deg)')],
       firework: [to(...from, 'scale(.7)'), to((from[0] + x) / 2 + 40, (from[1] + y) / 2, 'scale(1.1)'), to(x, y, 'scale(.8)')],
     };
     Sound.whoosh();
     if (id === 'rolling_pin') {
-      for (let k = 0; k < this.level.size; k++) setTimeout(() => {
-        Fx.puffs(...this.cellCenter(r, k), 3, size * 0.5, size * 0.5);
-      }, 250 + k * 38);
+      for (let k = 0; k < this.level.size; k++) Clock.after(250 + k * 38, () => Fx.puffs(...this.cellCenter(r, k), 3, size * 0.5, size * 0.5));
     }
     await Fx.spawn(node, ...from, paths[id].map((transform, i) => ({ transform, offset: [0, 0.45, 1][i] })), { duration: id === 'chopsticks' ? 420 : 560, easing: 'ease-in-out' });
   },
 
   async afterTurn(mine) {
-    if (goalsDone(this.goals)) { await Promise.all(this.flights); await wait(350); if (mine === this.session) this.win(); return; }
-    if (this.moves <= 0) { await wait(450); if (mine === this.session) this.lose(); return; }
+    if (goalsDone(this.goals)) { await Promise.all(this.flights); await Clock.wait(350); if (mine === this.session) this.win(); return; }
+    if (this.moves <= 0) { await Clock.wait(450); if (mine === this.session) this.lose(); return; }
     if (!this.board.findMoves().length) {
       this.say('shocked', 'Ходов нет. Сейчас всё перемешаю.');
       await this.reshuffle();
@@ -592,16 +565,16 @@ const Match = {
       const sideways = a.r === b.r;
       [[a, 1], [b, -1]].forEach(([cell, dir]) => {
         const node = this.nodeAt(cell);
-        node.style.setProperty('--dx', sideways ? dir * 7 + 'px' : '0px');
-        node.style.setProperty('--dy', sideways ? '0px' : dir * 7 + 'px');
-        node.classList.add('hint');
+        node.hx = sideways ? dir * 7 / BoardSkin.cell : 0; node.hy = sideways ? 0 : dir * 7 / BoardSkin.cell;
+        node.hint = true;
+        node.z = Math.max(node.z, 2);
       });
       this.say('grumpy', 'Попробуй эту пару. Я не подсказываю, я ворчу.');
     }, BALANCE.hintDelayMs);
   },
   clearHint() {
     clearTimeout(this.hintTimer);
-    $$('.tile.hint').forEach(n => n.classList.remove('hint'));
+    for (const t of this.tiles) if (t.hint) { t.hint = false; t.z = t.item ? 1 : 0; }
   },
 
   /* ---------- Итог уровня ---------- */

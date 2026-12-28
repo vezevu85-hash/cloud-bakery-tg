@@ -39,7 +39,7 @@ addEventListener('error', function (e) {
 }, true);
 setTimeout(function () { bootTrouble(); }, 15000);
 </script>
-<link id="css" rel="stylesheet" href="css/style.css" media="print" onload="this.media='all'; cssDone()">
+<link id="css" rel="stylesheet" href="css/style.css?v=5.2" media="print" onload="this.media='all'; cssDone()">
 </head>
 <body>
 <div id="splash" role="status">
@@ -63,7 +63,8 @@ setTimeout(function () { bootTrouble(); }, 15000);
   <div class="ask"><button class="retry" onclick="location.reload()">Повторить</button><button class="anyway">Играть так</button></div>
 </div>
 <div id="app">
-  <div id="scenery" aria-hidden="true" hidden><canvas></canvas><canvas></canvas></div>
+  <!-- Вся игра рисуется на этом холсте, остальное — неподвижный интерфейс поверх него -->
+  <canvas id="game" aria-hidden="true"></canvas>
 
   <!-- Экран 1: пекарня -->
   <main id="bakery" class="screen">
@@ -93,7 +94,7 @@ setTimeout(function () { bootTrouble(); }, 15000);
       <div id="moves"><b></b>ходов</div>
       <div id="goals"></div>
     </section>
-    <div class="board-wrap"><div id="board"></div><div id="combo" aria-hidden="true"></div></div>
+    <div class="board-wrap"><div id="board"></div></div>
     <div id="helper"><div class="who"></div><p aria-live="polite"></p></div>
     <footer class="tray"><div class="tray-top"><span>Бустеры</span><div id="purse" aria-label="Монеты"></div></div><div id="boosters"></div></footer>
   </main>
@@ -104,28 +105,30 @@ setTimeout(function () { bootTrouble(); }, 15000);
     <div class="portrait"></div>
     <div class="bubble"><b class="speaker"></b><p class="line" aria-live="polite"></p><button class="btn play next">Далее</button></div>
   </div>
-  <div id="fx" aria-hidden="true"><canvas id="board-fx"></canvas></div>
+  <div id="fx" aria-hidden="true"></div>
+  <pre id="meter" aria-hidden="true" hidden></pre>
 </div>
 
 <!-- Обычные скрипты (не ES-модули), чтобы игра открывалась двойным кликом по index.html -->
-<script src="js/config/placeholders.js"></script>
-<script src="js/config/assets.js"></script>
-<script src="js/config/levels.js"></script>
-<script src="js/config/guests.js"></script>
-<script src="js/config/meta.js"></script>
-<script src="js/config/dialogues.js"></script>
-<script src="js/config/shop.js"></script>
-<script src="js/core/storage.js"></script>
-<script src="js/core/board.js"></script>
-<script src="js/ui/dom.js"></script>
-<script src="js/core/loader.js"></script>
-<script src="js/fx/engine.js"></script>
-<script src="js/fx/bakery-fx.js"></script>
-<script src="js/fx/board-skin.js"></script>
-<script src="js/ui/fx.js"></script>
-<script src="js/ui/overlays.js"></script>
-<script src="js/ui/bakery.js"></script>
-<script src="js/ui/match.js"></script>
-<script src="js/main.js"></script>
+<script src="js/config/placeholders.js?v=5.2"></script>
+<script src="js/config/assets.js?v=5.2"></script>
+<script src="js/config/levels.js?v=5.2"></script>
+<script src="js/config/guests.js?v=5.2"></script>
+<script src="js/config/meta.js?v=5.2"></script>
+<script src="js/config/dialogues.js?v=5.2"></script>
+<script src="js/config/shop.js?v=5.2"></script>
+<script src="js/core/storage.js?v=5.2"></script>
+<script src="js/core/board.js?v=5.2"></script>
+<script src="js/ui/dom.js?v=5.2"></script>
+<script src="js/core/loader.js?v=5.2"></script>
+<script src="js/fx/gpu.js?v=5.2"></script>
+<script src="js/fx/engine.js?v=5.2"></script>
+<script src="js/fx/bakery-fx.js?v=5.2"></script>
+<script src="js/fx/board-skin.js?v=5.2"></script>
+<script src="js/ui/fx.js?v=5.2"></script>
+<script src="js/ui/overlays.js?v=5.2"></script>
+<script src="js/ui/bakery.js?v=5.2"></script>
+<script src="js/ui/match.js?v=5.2"></script>
+<script src="js/main.js?v=5.2"></script>
 </body>
 </html>

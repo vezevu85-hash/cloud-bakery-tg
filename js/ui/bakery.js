@@ -2,30 +2,25 @@
 /* Экран 1 «Пекарня»: терраса, гости, подача блюд и Книга гостей */
 const Bakery = {
   visit: 0,            // растёт при уходе с экрана и обрывает незаконченные сцены
+  SQUASH: [key(), key(0, 0, 1.06, .92), key(0, 0, .97, 1.05), key()],
+  ARRIVE: [key(-.3, .75, .75, .75, 0, 0, 0), key(-.14, .18, .9, .9, 0, 1, .4), key(-.04, -.07, 1.03, 1.03, 0, 1, .75), key(0, 0, 1, 1, 0, 1, 1)],
+  DEPART: [key(0, 0, 1, 1, 0, 1, 0), key(-.06, -.12, 1, 1, 0, 1, .3), key(.6, -1.6, .6, .6, 0, 0, 1)],
 
   init() {
     const pct = (v, total) => (v / total * 100).toFixed(3) + '%';
     const place = o => `left:${pct(o.x, SCENE.width)};top:${pct(o.y, SCENE.height)};` +
       `width:${pct(o.width, SCENE.width)};aspect-ratio:${o.ratio};z-index:${o.z}`;
-    // Ночью свет идёт из двери пагоды, поэтому тени расходятся от неё в стороны
-    const lit = o => `;--away:${((o.x + o.width / 2 - SCENE.width / 2) / 4.2).toFixed(0)}%`;
-    const slot = o => `<div class="slot" data-id="${o.id}" style="${place(o)}${lit(o)}" aria-hidden="true">${
-      o.id === 'lanterns' ? `<div class="object">${BakeryFx.lampsHtml()}</div>` : ''}</div>`;
-
-    $('#stage').innerHTML = `<div class="layer sky" aria-hidden="true"><canvas></canvas></div>
-      <canvas id="fx-back" aria-hidden="true"></canvas>
-      <div class="layer pagoda"><canvas aria-hidden="true"></canvas>${slot(SCENE_OBJECTS.find(o => o.id === 'lanterns'))}</div>
-      <div class="layer terrace"><canvas aria-hidden="true"></canvas>${SCENE_OBJECTS.filter(o => o.id !== 'lanterns').map(slot).join('')}${
-        SCENE_CHARACTERS.map(c => `<button class="actor" data-who="${c.id}" style="${place(c)}${lit(c)}" aria-label="${Dialogue.NAMES[c.id] || 'Гость'}"></button>`).join('')}</div>
-      <canvas id="fx-light" aria-hidden="true"></canvas><canvas id="fx-canvas" aria-hidden="true"></canvas>`;
+    // Рисует сцену BakeryFx на холсте. Здесь только невидимые кнопки: нажатия и доступность
+    $('#stage').innerHTML = SCENE_OBJECTS.map(o => `<div class="slot" data-id="${o.id}" style="${place(o)}" aria-hidden="true"></div>`).join('') +
+      SCENE_CHARACTERS.map(c => `<button class="actor" data-who="${c.id}" style="${place(c)}" aria-label="${Dialogue.NAMES[c.id] || 'Гость'}"></button>`).join('');
     BakeryFx.init();
     BakeryFx.lamps = BakeryFx.hangLamps();
     this.dress();
 
     $('#stage').addEventListener('click', e => {
       const slot = e.target.closest('.slot'), actor = e.target.closest('.actor');
-      if (slot) this.poke(SCENE_OBJECTS.find(o => o.id === slot.dataset.id), slot);
-      if (actor) { Sound.tap(); this.chat(actor.dataset.who); }
+      if (slot) this.poke(SCENE_OBJECTS.find(o => o.id === slot.dataset.id));
+      if (actor) { Sound.tap(); Tween.run(BakeryFx.who(actor.dataset.who).body, this.SQUASH, { duration: 260 }); this.chat(actor.dataset.who); }
     });
     $('#order').addEventListener('click', () => this.cook());
     $('#btn-play').addEventListener('click', () => this.cook());
@@ -47,7 +42,7 @@ const Bakery = {
   },
   /* Сцена без гостя: её видно, пока растворяется экран загрузки */
   curtain() {
-    this.actor('guest').hidden = true;
+    this.showGuest(false);
     $('#order').hidden = true;
     this.render();
     BakeryFx.start();
@@ -64,11 +59,10 @@ const Bakery = {
   /* Весь цикл экрана: подать готовое блюдо → встретить следующего гостя */
   async enter() {
     const mine = ++this.visit, here = () => mine === this.visit;
-    const guestNode = this.actor('guest');
     $('#order').hidden = true;
     this.clearTable();
     BakeryFx.start();
-    guestNode.hidden = !Save.data.serving;
+    this.showGuest(Save.data.serving);
     this.render();
 
     if (Save.data.notice) {
@@ -88,6 +82,9 @@ const Bakery = {
   },
 
   actor: id => $(`.actor[data-who="${id}"]`),
+  showGuest(on) { this.actor('guest').hidden = !on; BakeryFx.who('guest').hidden = !on; },
+  /* Середина героя на экране */
+  middle(id) { const a = BakeryFx.who(id); return BakeryFx.spot(a.x + a.w / 2, a.y + a.h / 2); },
   order: () => getOrder(Save.data.served),
 
   render() {
@@ -113,33 +110,8 @@ const Bakery = {
   setGuest(mood) { this.paintActor('guest', ASSETS.guests[this.order().guest.id], mood); },
   setMood(who, mood) { this.paintActor(who, ASSETS.characters[who], mood); },
   paintActor(who, poses, mood) {
-    const node = this.actor(who), mark = node.mark = {};
-    showPose(poses, poses[mood], art => {
-      node.innerHTML = `<span class="body">${img(art)}${who === 'bao' ? img(ASSETS.shop.bow, 'bow') : ''}</span>${img(ASSETS.scene.perch, 'perch')}`;
-      this.dusk(node);
-    }, () => node.mark !== mark);
-  },
-  paintSlots() {
-    for (const o of SCENE_OBJECTS) if (o.id !== 'lanterns') {
-      const node = $(`.slot[data-id=${o.id}]`);
-      node.innerHTML = img(ASSETS.meta[o.id], 'object');
-      this.dusk(node, o.id === 'stove' ? '#dad6d2' : undefined);
-    }
-  },
-  /* Ночью спрайты затемняются один раз на холсте, а не CSS-фильтром в каждом кадре */
-  dusk(node, tone = '#9d9ba8') {
-    if (!$('#app').classList.contains('has-night')) return;
-    for (const pic of $$('img', node)) {
-      const paint = () => {
-        const w = pic.naturalWidth || 200, h = pic.naturalHeight || 200, k = Math.min(1, 384 / w), c = Tex.canvas(w * k, h * k), ctx = c.getContext('2d');
-        c.className = pic.className;
-        ctx.drawImage(pic, 0, 0, c.width, c.height);
-        ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = pic.classList.contains('perch') ? '#7f78c4' : tone; ctx.fillRect(0, 0, c.width, c.height);
-        ctx.globalCompositeOperation = 'destination-in'; ctx.drawImage(pic, 0, 0, c.width, c.height);
-        pic.replaceWith(c);
-      };
-      if (pic.complete && pic.naturalWidth) paint(); else pic.addEventListener('load', () => pic.isConnected && paint());
-    }
+    const a = BakeryFx.who(who), mark = a.mark = {};
+    showPose(poses, poses[mood], art => { a.ref = art; a.pic = Gfx.art(art); }, () => a.mark !== mark);
   },
 
   async cook() {
@@ -154,34 +126,27 @@ const Bakery = {
 
   /* ---------- Гость приходит и уходит ---------- */
   async arrive(here) {
-    const order = this.order(), node = this.actor('guest');
+    const order = this.order();
     await Promise.race([Loader.load(ASSETS.guests[order.guest.id].calm), wait(6000)]);   // без портрета гость не выходит, но и не ждём вечно
     if (!here()) return;
     const face = Loader.entry(ASSETS.guests[order.guest.id].calm);
     if (face.state === 'wait') Loader.fail(face);
     this.render();
-    node.hidden = false;
-    await animate(node, [
-      { transform: 'translate(-30%,75%) scale(.75)', opacity: 0 },
-      { transform: 'translate(-14%,18%) scale(.9)', opacity: 1, offset: 0.4 },
-      { transform: 'translate(-4%,-7%) scale(1.03)', offset: 0.75 },
-      { transform: 'none' },
-    ], { duration: 720, easing: 'ease-out' });
+    this.showGuest(true);
+    await Tween.run(BakeryFx.who('guest').whole, this.ARRIVE, { duration: 720, easing: 'out', back: true });
     if (!here()) return;
-    const key = `greet_${order.guest.id}_${order.visit}`;
-    if (!order.repeat && !Save.data.seenDialogues.includes(key)) {
+    const greeting = `greet_${order.guest.id}_${order.visit}`;
+    if (!order.repeat && !Save.data.seenDialogues.includes(greeting)) {
       await Dialogue.play(order.greet);
       if (!here()) return;
-      Save.commit({ seenDialogues: [...Save.data.seenDialogues, key] });
+      Save.commit({ seenDialogues: [...Save.data.seenDialogues, greeting] });
     }
     const bubble = $('#order');
     bubble.hidden = false;
     animate(bubble, [{ transform: 'scale(.3)', opacity: 0 }, { transform: 'scale(1.07)', opacity: 1, offset: 0.7 }, { transform: 'none' }], { duration: 320 });
   },
   leaveTable() {
-    const node = this.actor('guest');
-    return animate(node, [{ transform: 'none', opacity: 1 }, { transform: 'translate(-6%,-12%)', opacity: 1, offset: 0.3 }, { transform: 'translate(60%,-160%) scale(.6)', opacity: 0 }],
-      { duration: 620, easing: 'ease-in' }).then(() => { node.hidden = true; });
+    return Tween.run(BakeryFx.who('guest').whole, this.DEPART, { duration: 620, easing: 'in' }).then(() => this.showGuest(false));
   },
 
   /* ---------- Подача блюда ---------- */
@@ -190,25 +155,25 @@ const Bakery = {
     document.body.classList.add('busy');
     this.setMood('bao', 'excited');
     this.zoom(1.06, 1000);                             // камера мягко подаётся к столику
-    animate($('.body', this.actor('bao')), [{ transform: 'none' }, { transform: 'scale(1.1,.86)' }, { transform: 'translateY(-12%) scale(.95,1.08)' }, { transform: 'scale(1.05,.95)' }, { transform: 'none' }], { duration: 620 });
-    await wait(330);
+    Tween.run(BakeryFx.who('bao').body, [key(), key(0, 0, 1.1, .86), key(0, -.12, .95, 1.08), key(0, 0, 1.05, .95), key()], { duration: 620 });
+    const { dish } = BakeryFx, [plate] = await Promise.all([this.bakeDish(order.icon), Clock.wait(330)]);
     if (!here()) return;
-    const table = this.setTable(order);                // тарелка уже стоит на столике, но пока невидима
-    await this.flyPlate(order, Fx.center(this.actor('bao')), Fx.center(table));
+    dish.pic = plate;
+    await this.flyPlate(plate, this.middle('bao'));
     if (!here()) return;
-    table.style.opacity = 1;
-    const to = Fx.center(table);
+    dish.on = true;                                    // тарелка встала на столик
+    const to = BakeryFx.spot(695, 1488);
     Sound.serve();
     Telegram_.haptic('success');
     Fx.glow(...to, 62);
     Fx.burst(...to, GOLD, 20, 92, 'spark');
     Fx.puffs(...to, 6, 34, 30, 'warm');
-    animate(table, [{ transform: 'translate(-50%,-50%) scale(1.25,.7)' }, { transform: 'translate(-50%,-50%) scale(.92,1.12)' }, { transform: 'translate(-50%,-50%)' }], { duration: 300 });
+    Tween.run(dish.pose, [key(0, 0, 1.25, .7), key(0, 0, .92, 1.12), key()], { duration: 300 });
     this.setGuest('happy');
-    await animate($('.body', this.actor('guest')), [{ transform: 'scale(1.14,.82)' }, { transform: 'translateY(-9%) scale(.92,1.12)' }, { transform: 'scale(1.06,.94)' }, { transform: 'none' }], { duration: 560 });
-    const face = Fx.center(this.actor('guest'));
-    for (const [dx, dy, ms] of [[-46, -26, 0], [44, -40, 110], [6, -62, 220]]) setTimeout(() => here() && Fx.burst(face[0] + dx, face[1] + dy, GOLD, 5, 26, 'spark'), ms);
-    await wait(620);
+    await Tween.run(BakeryFx.who('guest').body, [key(0, 0, 1.14, .82), key(0, -.09, .92, 1.12), key(0, 0, 1.06, .94), key()], { duration: 560 });
+    const face = this.middle('guest');
+    for (const [dx, dy, ms] of [[-46, -26, 0], [44, -40, 110], [6, -62, 220]]) Clock.after(ms, () => here() && Fx.burst(face[0] + dx, face[1] + dy, GOLD, 5, 26, 'spark'));
+    await Clock.wait(620);
     document.body.classList.remove('busy');
     if (!here()) return;
 
@@ -237,39 +202,38 @@ const Bakery = {
 
   /* Камера: приближение к столику */
   zoom(scale, duration) {
-    const stage = $('#stage'), now = getComputedStyle(stage).transform;
-    stage.getAnimations().forEach(a => a.cancel());
-    const to = scale === 1 ? 'none' : `scale(${scale})`;
-    stage.style.transform = to;
-    if (duration) animate(stage, [{ transform: now }, { transform: to }], { duration, easing: 'cubic-bezier(.35,0,.2,1)' });
+    const { cam } = BakeryFx;
+    if (duration) return Tween.run(cam, [key(0, 0, cam.sx), key(0, 0, scale)], { duration, easing: 'inOut', hold: true });
+    cam.anim = null;
+    cam.sx = cam.sy = scale;
   },
-  setTable(order) {
-    this.clearTable();
-    const node = el('div', 'on-table', dishHtml(order.icon));
-    $('.layer.terrace').append(node);
-    return node;
+  clearTable() { BakeryFx.dish.on = false; },
+  /* Тарелка с угощением: собирается один раз в готовый спрайт, 1.5 × 1 */
+  async bakeDish(tiles) {
+    const name = 'dish' + tiles;
+    if (this[name]) return this[name];
+    const [plate, ...food] = await Promise.all([ASSETS.ui.plate, ...tiles.map(t => ASSETS.tiles[t])].map(pictureReady));
+    const H = 200, ctx = Tex.canvas(H * 1.5, H * 1.2).getContext('2d'), n = food.length, lay = [[.864, 0], [.736, .551], [.624, .386]][n - 1];
+    ctx.translate(0, H * .1);
+    const k = Math.min(H * 1.5 / plate.naturalWidth, H * .5 / plate.naturalHeight), pw = plate.naturalWidth * k, ph = plate.naturalHeight * k;
+    ctx.drawImage(plate, H * .75 - pw / 2, H * .75 - ph / 2, pw, ph);
+    food.forEach((art, i) => { const s = lay[0] * H; if (art) ctx.drawImage(art, H * .75 + (i - (n - 1) / 2) * lay[1] * H - s / 2, H * .8 - s - (n === 3 && i === 1 ? s * .16 : 0), s, s); });
+    return this[name] = Gfx.add(ctx.canvas);
   },
-  clearTable() { $$('.on-table').forEach(n => n.remove()); },
   /* Горячая тарелка летит по дуге, за ней тянется пар и золотые искры */
-  flyPlate(order, from, to) {
-    const plate = el('div', 'flyer plate-fly', dishHtml(order.icon)), [x0, y0] = Fx.local(...from), [x1, y1] = Fx.local(...to), box = Fx.layer.getBoundingClientRect();
-    const top = Math.min(y0, y1) - 118;
-    let t = 0, puff = 0;
-    $('#fx').append(plate);
+  flyPlate(plate, [x0, y0]) {
+    const top = Math.min(y0, BakeryFx.spot(695, 1488)[1]) - 118;
+    let puff = 0, x = x0, y = y0, rot = 0, s = .35;
     Sound.whoosh();
-    return new Promise(resolve => Loop.add({
-      tick(dt) {
-        t += dt / .86;
-        const u = clamp01(t), k = u * u * (3 - 2 * u), b = 1 - k;
-        const x = b * b * x0 + 2 * b * k * (x0 + x1) / 2 + k * k * x1, y = b * b * y0 + 2 * b * k * top + k * k * y1;
-        plate.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%) rotate(${(Math.sin(u * 6.283) * 7).toFixed(1)}deg) scale(${(u < .3 ? mix(.35, 1.2, u / .3) : mix(1.2, 1, (u - .3) / .7)).toFixed(3)})`;
-        if ((puff -= dt) < 0) { puff = .045; Fx.steam(x + box.left, y + box.top - 16, 30); Fx.burst(x + box.left, y + box.top + 14, GOLD, 1, 10, 'spark'); }
-        if (u < 1) return;
-        plate.remove();
-        resolve();
-        return false;
+    return new Promise(resolve => Fx.act(.86, {
+      move: (u, dt) => {
+        const [x1, y1] = BakeryFx.spot(695, 1488), k = u * u * (3 - 2 * u), b = 1 - k;      // камера ещё подъезжает, столик движется
+        x = b * b * x0 + 2 * b * k * (x0 + x1) / 2 + k * k * x1; y = b * b * y0 + 2 * b * k * top + k * k * y1;
+        rot = Math.sin(u * 6.283) * .122; s = u < .3 ? mix(.35, 1.2, u / .3) : mix(1.2, .7, (u - .3) / .7);
+        if ((puff -= dt) < 0) { puff = .045; Fx.steam(x, y - 16, 30); Fx.burst(x, y + 14, GOLD, 1, 10, 'spark'); }
       },
-    }));
+      draw: () => Gfx.put(plate, x, y, 99 * s, 79.2 * s, rot, 1, 1, 0),
+    }, resolve));
   },
 
   /* Новая запись в Книге гостей: сердечко и рецепт */
@@ -290,12 +254,11 @@ const Bakery = {
   },
 
   /* ---------- Мелочи ---------- */
-  poke(o, slot) {
+  poke(o) {
     Sound.pop();
-    const box = slot.getBoundingClientRect();
-    Fx.burst(box.left + box.width / 2, box.top + box.height * 0.4, o.sparks, 10, 54, o.id === 'sakura' ? 'petal' : 'spark');
+    Fx.burst(...BakeryFx.spot(o.x + o.width / 2, o.y + o.width / o.ratio * .4), o.sparks, 10, 54, o.id === 'sakura' ? 'petal' : 'spark');
     BakeryFx.touch(o.id);
-    if (o.id !== 'lanterns') animate($('.object', slot), [{ transform: 'none' }, { transform: 'scale(1.06,.93)' }, { transform: 'scale(.97,1.05)' }, { transform: 'none' }], { duration: 320 });
+    if (o.id !== 'lanterns') Tween.run(BakeryFx.prop(o.id).body, this.SQUASH, { duration: 320 });
   },
   chat(who) {
     const { guest, dish, repeat } = this.order();
@@ -356,20 +319,23 @@ const Bakery = {
   },
   dress() {
     for (const { id } of SHOP) $('#app').classList.toggle('has-' + id, Save.data.worn.includes(id));
+    BakeryFx.bow = Save.data.worn.includes('bow');
     BakeryFx.relight();
-    this.paintSlots();
     if (App.current === 'bakery') this.render();
   },
 
   openSettings() {
     const label = () => `Звук: ${Save.data.sound ? 'включён' : 'выключен'}`;
-    const effects = () => `Качество эффектов: ${Quality.LABELS[Quality.choice]}`;
+    const sharp = () => `Чёткость: ${Quality.LABELS[Quality.choice]}`;
+    const meter = () => `Счётчик кадров: ${Save.data.meter ? 'включён' : 'выключен'}`;
     Modal.open(`<h2>Настройки</h2>
       <button class="btn" data-act="sound">${label()}</button>
-      <button class="btn" data-act="quality">${effects()}</button>
-      <p class="hint-line">Если игра тормозит, выберите «обычное».</p>
-      <button class="btn danger" data-act="reset">Начать игру заново</button>`, {
-      quality: button => { Quality.next(); button.textContent = effects(); },
+      <button class="btn" data-act="quality">${sharp()}</button>
+      <button class="btn" data-act="meter">${meter()}</button>
+      <button class="btn danger" data-act="reset">Начать игру заново</button>
+      <p class="version">v${VERSION}</p>`, {
+      quality: button => { Quality.next(); button.textContent = sharp(); },
+      meter: button => { Save.commit({ meter: !Save.data.meter }); Meter.apply(); button.textContent = meter(); },
       sound: button => { Save.commit({ sound: !Save.data.sound }); button.textContent = label(); Sound.tap(); },
       reset: () => Modal.open(`<h2>Начать заново?</h2><p>Уровни, монеты, покупки, дружба с гостями и рецепты пропадут. Вернуть их не получится.</p>
         <button class="btn danger" data-act="yes">Стереть прогресс</button><button class="btn" data-act="close">Отмена</button>`, {

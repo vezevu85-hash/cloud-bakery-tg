@@ -58,7 +58,7 @@ const Dialogue = {
       this.finish = () => {
         this.finish = null;
         $('#dialogue').hidden = true;
-        delete $('#stage').dataset.speaking;
+        BakeryFx.speaking = '';
         resolve();
       };
       $('#dialogue').hidden = false;
@@ -72,7 +72,7 @@ const Dialogue = {
     root.classList.toggle('guest', who in ASSETS.guests);
     $('.speaker', root).style.backgroundColor = GUESTS.find(g => g.id === who)?.color || '';
     root.classList.toggle('compact', App.current === 'match');   // на поле — низкая плашка под мукой
-    $('#stage').dataset.speaking = who in ASSETS.guests ? 'guest' : who;   // двойника на террасе прячет CSS
+    BakeryFx.speaking = who in ASSETS.guests ? 'guest' : who;    // двойник на террасе тает
     const line = this.lines[this.index];
     showPose(ASSETS.guests[who] || ASSETS.characters[who], this.portrait(who, mood),
       ref => { $('.portrait', root).innerHTML = img(ref, '', this.NAMES[who]); }, () => !this.finish || this.lines[this.index] !== line);

@@ -12,7 +12,8 @@ const Save = {
     notice: null,        // { coins } — разовое сообщение после обновления со старой версии
     seenDialogues: [],
     sound: true,
-    quality: 'auto',     // эффекты: auto (упростить, если кадров мало) | high | normal
+    quality: 'auto',     // чёткость холста: auto | high | normal
+    meter: true,         // счётчик кадров в углу экрана
     owned: [],           // купленные украшения (id из SHOP)
     worn: [],            // какие из них сейчас включены
   }),
@@ -44,5 +45,5 @@ const Save = {
     try { localStorage.setItem(this.KEY, JSON.stringify(this.data)); }
     catch (e) { console.warn('Сохранение не записано', e); }
   },
-  reset() { this.commit({ ...this.defaults(), sound: this.data.sound, quality: this.data.quality }); },
+  reset() { this.commit({ ...this.defaults(), sound: this.data.sound, quality: this.data.quality, meter: this.data.meter }); },
 };

@@ -1,94 +1,184 @@
 'use strict';
 /* ============================================================================
- * Основа всех живых эффектов: качество, единый цикл кадров, пулы частиц и текстуры.
+ * Основа движения: один цикл кадров, игровые часы, анимации поз, пул частиц, текстуры и счётчик кадра.
  *
- * Правила, которые держат игру плавной в Telegram на слабых телефонах:
- *   — один requestAnimationFrame на всю игру; он стоит, когда вкладка скрыта или рисовать нечего;
- *   — частицы не создаются в кадре: объекты лежат в пуле и используются повторно;
- *   — свечение не считается через shadowBlur: это маленькая готовая картинка, нарисованная один раз;
- *   — плотность холста ограничена: на телефоне 1.5, на компьютере 2, в «обычном» качестве 1;
- *   — шаг времени не больше 0.05 с: после заминки частицы не прыгают.
+ * Правила:
+ *   — один requestAnimationFrame на всю игру; за кадр: update() двигает, draw() рисует, и всё на одном холсте Gfx;
+ *   — в кадре ничего не создаётся: частицы и анимации лежат в пулах, буферы выделены заранее, текстуры готовы;
+ *   — размеры элементов страницы читаются только при её изменении, никогда в кадре.
  * ==========================================================================*/
+const VERSION = '5.2';
 
-/* ---------- Качество: «авто» само упрощает эффекты, если кадров меньше 45 в секунду или подряд идут долгие кадры ---------- */
+/* ---------- Чёткость холста. Эффекты всегда полные, меняется только число точек ---------- */
 const Quality = {
-  LABELS: { auto: 'авто', high: 'высокое', normal: 'обычное' },
-  auto: (navigator.deviceMemory || 8) <= 2 || (navigator.hardwareConcurrency || 8) <= 2 ? 'normal' : 'high',
-  listeners: [],
-  mobile: matchMedia('(pointer: coarse)').matches,
+  LABELS: { auto: 'авто', high: 'высокая', normal: 'обычная' },
+  auto: 2,
   get choice() { return Save.data.quality; },
-  get high() { return (this.choice === 'auto' ? this.auto : this.choice) === 'high'; },
-  /* Плотность живых холстов. Неподвижные картинки (пагода, рамка поля) рисуются один раз и остаются чёткими: still */
-  get dpr() { return Math.min(window.devicePixelRatio || 1, !this.high ? 1 : this.mobile ? 1.5 : 2); },
-  get still() { return Math.min(window.devicePixelRatio || 1, 2); },
-  /* Сложение света красивее, но дороже: в «обычном» качестве рисуем обычным наложением */
-  get blend() { return this.high ? 'lighter' : 'source-over'; },
-  /* Сколько частиц из n показывать */
-  count(n) { return this.high ? n : Math.ceil(n / 2); },
+  get dpr() { return Math.min(window.devicePixelRatio || 1, { auto: this.auto, high: 3, normal: 1.5 }[this.choice]); },
   next() {
     const order = ['auto', 'high', 'normal'];
     Save.commit({ quality: order[(order.indexOf(this.choice) + 1) % 3] });
-    this.apply();
+    Stage.resize();
   },
-  apply() {
-    $('#app').classList.toggle('fx-normal', !this.high);
-    $('#app').classList.toggle('fx-mobile', this.mobile);
-    this.listeners.forEach(fn => fn());
-  },
+  /* «Авто»: если кадры стабильно долгие, холст становится чуть мельче, картинка остаётся той же */
   lower() {
-    if (this.choice !== 'auto' || this.auto === 'normal') return;
-    this.auto = 'normal';
-    this.apply();
+    if (this.choice !== 'auto' || this.auto <= 1.5) return;
+    this.auto = 1.5;
+    Stage.resize();
+  },
+};
+
+/* ---------- Игровые часы: отложенные действия идут по кадрам, вместе с анимацией ---------- */
+const Clock = {
+  jobs: [], now: 0,
+  after(ms, fn) { this.jobs.push({ at: this.now + (ms || 0), fn }); },
+  wait(ms) { return new Promise(r => this.after(ms, r)); },
+  run(now) {
+    this.now = now;
+    const { jobs } = this;
+    for (let i = 0; i < jobs.length; i++) if (jobs[i].at <= now) {
+      const { fn } = jobs[i];
+      jobs.splice(i--, 1);
+      fn();
+    }
+  },
+};
+
+/* ---------- Анимации поз. Поза: сдвиг x, y, масштаб sx, sy, поворот r, прозрачность a ---------- */
+const newPose = () => ({ x: 0, y: 0, sx: 1, sy: 1, r: 0, a: 1, anim: null });
+/* Ключевой кадр. o — момент 0…1; если не задан, кадры встают равномерно */
+const key = (x = 0, y = 0, sx = 1, sy = sx, r = 0, a = 1, o = -1) => ({ x, y, sx, sy, r, a, o });
+const EASE = { linear: t => t, in: t => t * t, out: t => 1 - (1 - t) * (1 - t), inOut: t => t * t * (3 - 2 * t) };
+const Tween = {
+  live: [], spare: [],
+  /* Promise завершается, когда анимация закончилась. hold — остаться в последнем кадре, back — встать в первый ещё до начала */
+  run(pose, frames, { duration, delay = 0, easing = 'linear', hold = false, back = false }) {
+    for (let i = 0; i < frames.length; i++) if (frames[i].o < 0) frames[i].o = i / (frames.length - 1 || 1);
+    const a = this.spare.pop() || {};
+    a.pose = pose; a.frames = frames; a.start = Clock.now + delay; a.duration = duration || 1; a.ease = EASE[easing]; a.hold = hold; a.on = false;
+    if (back) { a.on = true; pose.anim = a; this.set(pose, frames[0]); }
+    this.live.push(a);
+    return new Promise(done => { a.done = done; });
+  },
+  set(p, k) { p.x = k.x; p.y = k.y; p.sx = k.sx; p.sy = k.sy; p.r = k.r; p.a = k.a; },
+  freeze(ms) { for (let i = 0; i < this.live.length; i++) this.live[i].start += ms; for (let i = 0; i < Clock.jobs.length; i++) Clock.jobs[i].at += ms; },
+  update(now) {
+    const { live } = this;
+    let left = 0;
+    for (let i = 0; i < live.length; i++) {
+      const a = live[i], t = (now - a.start) / a.duration, p = a.pose;
+      if (t < 0) { live[left++] = a; continue; }
+      if (!a.on) { a.on = true; p.anim = a; }                          // новая анимация перехватывает позу в момент старта
+      const mine = p.anim === a;
+      if (t >= 1) {
+        if (mine) { if (a.hold) this.set(p, a.frames[a.frames.length - 1]); else { p.x = p.y = p.r = 0; p.sx = p.sy = p.a = 1; } p.anim = null; }
+        a.done(); a.pose = a.frames = a.done = null;
+        this.spare.push(a);
+        continue;
+      }
+      live[left++] = a;
+      if (!mine) continue;
+      const u = a.ease(t), f = a.frames;
+      let k = 1;
+      while (k < f.length - 1 && f[k].o < u) k++;
+      const A = f[k - 1], B = f[k], v = B.o > A.o ? clamp01((u - A.o) / (B.o - A.o)) : 1;
+      p.x = A.x + (B.x - A.x) * v; p.y = A.y + (B.y - A.y) * v; p.sx = A.sx + (B.sx - A.sx) * v; p.sy = A.sy + (B.sy - A.sy) * v; p.r = A.r + (B.r - A.r) * v; p.a = A.a + (B.a - A.a) * v;
+    }
+    live.length = left;
   },
 };
 
 /* ---------- Единый цикл кадров ---------- */
-const Loop = {
-  clients: new Set(), id: 0, last: 0, fps: 60, frames: 0, since: 0, slow: 0, heavy: 0, woke: 0,
-  /* client: { tick(dt, now) } — секунды. tick вернул false → клиент закончил и сам отписан */
-  add(client) {
-    this.clients.add(client);
+const Stage = {
+  scene: null, name: '', id: 0, last: 0, frozen: 0, heavy: 0, seen: 0, calmUntil: 0,
+  box: { left: 0, top: 0, w: 0, h: 0 },
+  init() {
+    Gfx.init($('#game'));
+    new ResizeObserver(() => this.resize()).observe($('#app'));
+    addEventListener('resize', () => this.resize());
+    document.addEventListener('visibilitychange', () => document.hidden ? this.stop() : this.wake());
+    this.resize();
+  },
+  /* Единственное место, где читаются размеры страницы */
+  resize() {
+    const b = $('#app').getBoundingClientRect(), { box } = this;
+    if (!b.width) return;
+    box.left = b.left; box.top = b.top; box.w = b.width; box.h = b.height;
+    Gfx.resize(b.width, b.height, Quality.dpr);
+    this.scene?.layout();
+    if (this.id && this.scene) this.paint();                                         // смена размера очищает холст: сразу рисуем кадр
+  },
+  show(name, scene) {
+    if (this.scene !== scene) this.scene?.stop();
+    this.name = name; this.scene = scene;
+    this.calmUntil = performance.now() + 1500;                         // первые кадры нового экрана не считаем
     this.wake();
   },
-  remove(client) { this.clients.delete(client); },
   wake() {
-    if (this.id || !this.clients.size || document.hidden) return;
-    this.last = this.since = this.woke = performance.now();            // после паузы время начинается заново
-    this.frames = this.heavy = 0;
-    this.id = requestAnimationFrame(t => this.step(t));
+    if (this.id || !this.scene || document.hidden) return;
+    this.last = performance.now();                                     // после паузы время начинается заново
+    this.id = requestAnimationFrame(this.step);
   },
   stop() { cancelAnimationFrame(this.id); this.id = 0; },
-  step(now) {                            // id не обнуляем до конца кадра, иначе add() из клиента запустит второй цикл
-    const raw = Math.max(now - this.last, 0), dt = Math.min(raw / 1000, .05);
-    this.last = now;
-    this.heavy = raw > 24 ? this.heavy + 1 : 0;
-    if (this.heavy >= 8 && now - this.woke > 2500) { this.heavy = 0; Quality.lower(); }   // 8 долгих кадров подряд — это уже фриз
-    for (const client of this.clients) {
-      try { if (client.tick(dt, now / 1000) === false) this.clients.delete(client); }
-      catch (e) { console.error(e); }                                  // сбой одного эффекта не останавливает игру
+  step: now => {
+    const S = Stage, raw = Math.max(now - S.last, 0), ms = Math.min(raw, 100), dt = ms / 1000;   // один и тот же шаг для фишек, частиц и часов
+    S.last = now;
+    try {
+      const t0 = performance.now();
+      if (S.frozen > 0) { S.frozen -= ms; Tween.freeze(ms); }        // hitstop: мир замер целиком
+      Clock.run(Clock.now + ms);
+      Tween.update(Clock.now);
+      const go = S.frozen > 0 ? 0 : dt;
+      S.scene.update(go, now / 1000);
+      Fx.update(go);
+      const t1 = performance.now();
+      S.paint();
+      const t2 = performance.now();
+      Meter.frame(S.name, raw, t1 - t0, t2 - t1, now);
+      if (uploads.length) { const u = uploads.shift(); typeof u === 'function' ? u() : Gfx.art(u); }   // готовим по одной текстуре за кадр
+    } catch (e) { console.error(e); }                                  // сбой одного кадра не останавливает игру
+    // Больше четверти долгих кадров из 120 подряд → чуть мельче холст
+    if (now > S.calmUntil) {
+      S.seen++; if (raw > 24) S.heavy++;
+      if (S.seen >= 120) { if (S.heavy > 30) Quality.lower(); S.seen = S.heavy = 0; }
     }
-    this.measure(now);
-    this.id = this.clients.size && !document.hidden ? requestAnimationFrame(t => this.step(t)) : 0;
+    S.id = document.hidden ? 0 : requestAnimationFrame(S.step);
   },
-  /* Средняя частота за 2 секунды. Два плохих замера подряд → проще эффекты */
-  measure(now) {
-    this.frames++;
-    if (now - this.since < 2000) return;
-    this.fps = this.frames * 1000 / (now - this.since);
-    this.frames = 0;
-    this.since = now;
-    this.slow = this.fps < 45 ? this.slow + 1 : 0;
-    if (this.slow >= 2) { this.slow = 0; Quality.lower(); }
+  paint() {
+    Gfx.begin();
+    this.scene.draw();
+    Fx.draw();
+    Gfx.end();
   },
 };
-document.addEventListener('visibilitychange', () => document.hidden ? Loop.stop() : Loop.wake());
+const uploads = [];                                                    // картинки, которые загрузились и ждут отправки на видеочип
+
+/* ---------- Счётчик кадра: отдельно пекарня и поле, отдельно движение (update) и рисование (draw) ---------- */
+const Meter = {
+  bakery: { n: 0, sum: 0, up: 0, dr: 0, max: 0, fps: 0, ms: 0, upd: 0, drw: 0, top: 0 },
+  match: { n: 0, sum: 0, up: 0, dr: 0, max: 0, fps: 0, ms: 0, upd: 0, drw: 0, top: 0 },
+  shown: 0,
+  apply() { $('#meter').hidden = !Save.data.meter; },
+  frame(name, raw, up, dr, now) {
+    const m = this[name];
+    m.n++; m.sum += raw; m.up += up; m.dr += dr;
+    if (raw > m.max) m.max = raw;
+    if (now - this.shown < 600) return;
+    this.shown = now;
+    m.ms = m.sum / m.n; m.fps = 1000 / m.ms; m.upd = m.up / m.n; m.drw = m.dr / m.n; m.top = m.max;
+    m.n = m.sum = m.up = m.dr = m.max = 0;
+    if (!Save.data.meter) return;
+    const line = (title, q, on) => q.fps ? `${on ? '▸' : ' '}${title} ${q.fps.toFixed(0)} fps · ${q.ms.toFixed(1)} ms · max ${q.top.toFixed(0)}\n` : '';
+    $('#meter').textContent = `v${VERSION} ${Gfx.mode} ×${Gfx.res} · ${Gfx.quads} спр / ${Gfx.draws} выз\n` + line('Пекарня', this.bakery, name === 'bakery') + line('Поле', this.match, name === 'match') + `update ${m.upd.toFixed(1)} · draw ${m.drw.toFixed(1)} ms`;
+  },
+};
 
 /* ---------- Пул частиц: массив фиксированного размера, без new в кадре ---------- */
 class Pool {
   constructor(size) {
     this.next = 0;
     this.items = Array.from({ length: size }, () => ({ live: false, kind: 0, x: 0, y: 0, vx: 0, vy: 0, g: 0, drag: 0, t: 0, life: 1, a: 0, b: 0,
-      rot: 0, vr: 0, stretch: 1, flip: 0, tex: null, alpha: 1, add: false, seed: 0, path: null }));
+      rot: 0, vr: 0, stretch: 1, flip: 0, tex: null, alpha: 1, add: false, seed: 0, path: new Float32Array(8), size: 0, show: 0, turn: 1 }));
   }
   /* Если свободных нет, забираем самую старую */
   take() {
@@ -265,12 +355,59 @@ const Tex = {
   },
 };
 
-/* Рисует текстуру по центру (x, y) с поворотом. Экономит save/restore: матрица ставится сразу.
- * s, ox, oy — масштаб и сдвиг слоя; fx — сжатие по X (псевдо-3D вращение) */
-function stamp(ctx, tex, s, ox, oy, x, y, w, h, rot = 0, fx = 1) {
-  const cos = Math.cos(rot) * s, sin = Math.sin(rot) * s;
-  ctx.setTransform(cos * fx, sin * fx, -sin, cos, ox + x * s, oy + y * s);
-  ctx.drawImage(tex, -w / 2, -h / 2, w, h);
-}
 const mix = (a, b, t) => a + (b - a) * t;
 const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
+
+/* ---------- Спрайты эффектов: рисуются кистью один раз при запуске, дальше живут в атласе ---------- */
+const Spr = {
+  LINE: ['255,236,130', '255,150,220', '130,215,255', '160,255,200'],
+  init() {
+    const T = Tex, t = c => Gfx.tex(c), three = rgb => [0, 1, 2].map(i => t(T.smoke(i, rgb)));
+    const spot = (key, stops, size = 128) => t(T.make(key, size, size, ctx => { ctx.fillStyle = T.radial(ctx, size / 2, size / 2, size / 2, stops); ctx.fillRect(0, 0, size, size); }));
+    Object.assign(this, {
+      amber: t(T.glow('255,158,62')), hot: t(T.glow('255,118,30')), warm: t(T.glow('255,170,80')), lime: t(T.glow('200,255,120')), moteGlow: t(T.glow('255,210,120')),
+      star: t(T.star('190,205,255')), meteor: t(T.star('190,215,255')), dustDay: t(T.ember('255,214,110')), dustNight: t(T.ember('160,180,255')),
+      firefly: t(T.ember('205,255,110')), spark: t(T.ember('255,140,40')), flame: t(T.flame()), ray: t(T.ray()), blade: t(T.blade()), ring: t(T.ring()),
+      puff: t(T.puff()), smoke: three('255,255,255'), petal: [0, 1, 2].map(i => t(T.petal(i))), soft: [0, 1, 2].map(i => t(this.softPetal(i))),
+      // тени под предметами днём и ночью, под фишками и пароварками
+      shade: spot('shade', [[0, '#3d1a0c96'], [.55, '#3d1a0c4d'], [1, '#3d1a0c00']]), shadeNight: spot('shadeNight', [[0, '#0c0830c0'], [.55, '#0c083060'], [1, '#0c083000']]),
+      foot: spot('foot', [[0, '#2a0f08c8'], [.6, '#2a0f0866'], [1, '#2a0f0800']]),
+      tileShade: spot('tileShade', [[0, '#1c0408b8'], [.58, '#1c040866'], [1, '#1c040800']]), boxShade: spot('boxShade', [[0, '#1c0408d0'], [1, '#1c040800']]),
+      halo: spot('halo', [[0, '#fff3b8b0'], [.98, '#ffc93c00'], [1, '#ffc93c00']]), haloLotus: spot('haloLotus', [[0, '#ffffffc0'], [.63, '#ffb8e280'], [1, '#a7e8ff00']]),
+      matched: spot('matched', [[0, '#fff6c8'], [.98, '#ffc93c00'], [1, '#ffc93c00']]),
+      select: t(T.make('select', 128, 128, ctx => {
+        ctx.beginPath(); BoardSkin.round(ctx, 2, 2, 124, 124, 34); ctx.fillStyle = '#ffffff55'; ctx.fill();
+        BoardSkin.round(ctx, 6, 6, 116, 116, 31); ctx.lineWidth = 8; ctx.strokeStyle = '#ffc93c'; ctx.stroke();
+      })),
+    });
+    this.warmSmoke = this.dustSmoke = this.smoke;                      // цветной пар дорисуется в prepare(), первый кадр его не ждёт
+    this.bolt = null;
+  },
+  /* Всё для взрывов: по одной текстуре за кадр, пока игрок осматривается */
+  prepare() {
+    const t = c => Gfx.tex(c), T = Tex, jobs = [];
+    const three = (name, rgb) => jobs.push(...[0, 1, 2].map(i => () => T.smoke(i, rgb)), () => { this[name] = [0, 1, 2].map(i => t(T.smoke(i, rgb))); });
+    three('warmSmoke', '255,232,200'); three('dustSmoke', '255,238,214');
+    for (const f of Object.values(TILE_FX)) jobs.push(() => f.pics);
+    jobs.push(() => GOLD.stars, () => GOLD.embers, () => Fx.sparks, () => this.lightning(), () => Fx.digits());
+    uploads.push(...jobs);
+  },
+  /* Отрезок молнии поперёк: белое ядро, цветная кромка, слабый ореол */
+  lightning() {
+    return this.bolt ||= this.LINE.map(rgb => ({
+      line: Gfx.tex(Tex.make('bolt' + rgb, 16, 64, ctx => {
+        const g = ctx.createLinearGradient(0, 0, 0, 64);
+        for (const [p, c] of [[0, `rgba(${rgb},0)`], [.12, `rgba(${rgb},.16)`], [.3, `rgba(${rgb},.3)`], [.41, `rgba(${rgb},.85)`], [.46, '#fff'], [.54, '#fff'], [.59, `rgba(${rgb},.85)`], [.7, `rgba(${rgb},.3)`], [.88, `rgba(${rgb},.16)`], [1, `rgba(${rgb},0)`]]) g.addColorStop(p, c);
+        ctx.fillStyle = g; ctx.fillRect(0, 0, 16, 64);
+      })),
+      glow: Gfx.tex(Tex.glow(rgb)), star: Gfx.tex(Tex.star(rgb)), ember: Gfx.tex(Tex.ember(rgb)),
+    }));
+  },
+  /* Размытие без фильтров: сильно уменьшить и растянуть обратно */
+  softPetal: i => Tex.make('soft' + i, 48, 48, ctx => {
+    const tiny = Tex.canvas(13);
+    tiny.getContext('2d').drawImage(Tex.petal(i), 1, 1, 11, 11);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(tiny, 0, 0, 48, 48);
+  }),
+};
