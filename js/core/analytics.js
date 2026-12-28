@@ -9,7 +9,7 @@
  *   Analytics.sinks.push((event, params) => navigator.sendBeacon('/events', JSON.stringify({ event, ...params })));
  * Посмотреть накопленное: Analytics.read()
  *
- * События:
+ * События (level_* и buy_moves несут ещё tier: intro | easy | medium | hard | super):
  *   level_start  level, order, moves, streak
  *   level_win    level, order, moves_left, boosters, extra_moves, coins, streak (уже с этой победой)
  *   level_fail   level, order, reason: moves | quit, left, boosters, extra_moves, streak

@@ -115,10 +115,10 @@ const Bakery = {
     $('#stat-streak').innerHTML = icon('flame') + `<b>${Streak.count}</b>`;
     $('#stat-streak').setAttribute('aria-label', `Жар печи, побед подряд: ${Streak.count}`);
     $('#btn-play').disabled = serving;
-    $('#btn-play').innerHTML = serving ? `<b>Подаём заказ ${order.guest.of}</b>` : `<b>Готовить заказ ${order.guest.of}</b><span>Уровень ${level}</span>`;
+    $('#btn-play').innerHTML = serving ? `<b>Подаём заказ ${order.guest.of}</b>` : `<b>Готовить заказ ${order.guest.of}</b><span>Уровень ${level}${tierHtml(getLevel(served, level))}</span>`;
     const done = hearts === ORDERS.length;
     $('#btn-book').classList.toggle('done', done);
-    $('#book-progress').innerHTML = done ? 'Глава 1 пройдена!' : `${icon('heart')}${hearts} из ${ORDERS.length}`;
+    $('#book-progress').innerHTML = served > LAP_FROM ? `Заказы: ${Math.min(served, LEVELS.length)} из\u00a0${LEVELS.length}` : done ? 'Глава 1 пройдена!' : `${icon('heart')}${hearts} из ${ORDERS.length}`;
   },
   setGuest(mood) { this.paintActor('guest', ASSETS.guests[this.order().guest.id], mood); },
   setMood(who, mood) { this.paintActor(who, ASSETS.characters[who], mood); },
@@ -192,9 +192,7 @@ const Bakery = {
     if (!here()) return;
 
     // Прогресс засчитывается после рассказа: если закрыть игру раньше, сцена повторится
-    await Dialogue.play(order.repeat
-      ? [{ who: guest.id, mood: 'happy', text: 'Как в первый раз! Нет, даже вкуснее. Спасибо, друзья.' }]
-      : order.story);
+    await Dialogue.play(order.story);
     if (!here()) return;
     Save.commit({ served: Save.data.served + 1, serving: false });
     this.renderHud();
@@ -212,6 +210,13 @@ const Bakery = {
       Sound.win();
       Fx.confetti();
       await Dialogue.playOnce('chapter_done');
+      if (!here()) return;
+    }
+    if (Save.data.served >= LEVELS.length && !Save.data.seenDialogues.includes('chapter2_done')) {
+      this.render();
+      Sound.win();
+      Fx.confetti();
+      await Dialogue.playOnce('chapter2_done');
     }
   },
 
@@ -331,11 +336,11 @@ const Bakery = {
     if (o.id !== 'lanterns') Tween.run(BakeryFx.prop(o.id).body, this.SQUASH, { duration: 320 });
   },
   chat(who) {
-    const { guest, dish, repeat } = this.order();
+    const { guest, dish, index } = this.order();
     const lines = {
       bao: { who, mood: 'happy', text: `${guest.name} ждёт заказ: «${dish}». Я уже надел колпак!` },
       yue: { who, mood: 'grumpy', text: `Гость голодный, а мы болтаем. Марш печь, пекарь.` },
-      guest: { who: guest.id, text: repeat ? guest.again : `Мне, пожалуйста, вот это: «${dish}».` },
+      guest: { who: guest.id, text: index >= ORDERS.length && index < LAP_FROM ? guest.again : `Мне, пожалуйста, вот это: «${dish}».` },
     };
     Dialogue.play([lines[who]]);
   },
@@ -344,7 +349,7 @@ const Bakery = {
   openBook() {
     const { served } = Save.data, current = this.order().guest;
     const cards = GUESTS.map(g => {
-      const n = heartsOf(g.id, served), total = g.visits.length;
+      const n = heartsOf(g.id, served), total = g.visits.length, more = secondDishes(g.id, served), all = SECOND_ORDERS.filter(o => o.guest === g).length;
       const pages = g.visits.map((v, i) => i < n
         ? `<li>${dishHtml(v.icon)}<div><b>${v.dish}</b><p>${v.summary}</p></div></li>`
         : `<li class="locked"><span class="unknown">?</span><div>${i === n ? 'Рецепт откроется после следующей встречи' : 'Ещё не открыто'}</div></li>`).join('');
@@ -352,10 +357,11 @@ const Bakery = {
         <header><span class="face">${img(ASSETS.guests[g.id][n ? 'happy' : 'calm'])}</span>
           <div><h3>${g.name}</h3><small>${g.role}</small>${heartsHtml(n, total)}</div><b class="count">${n}/${total}</b></header>
         ${g === current ? `<p class="now">Сейчас за столиком</p>` : ''}
-        <ul>${pages}</ul></section>`;
+        <ul>${pages}</ul>
+        ${more.length ? `<div class="more"><b>К\u00a0Празднику: ${more.length} из\u00a0${all}</b><p>${more.map(o => o.dish).join(' · ')}</p></div>` : ''}</section>`;
     }).join('');
     Modal.open(`<h2>Книга гостей</h2>
-      ${served >= ORDERS.length ? `<div class="chapter-badge">${icon('heart')}Глава 1 пройдена!</div>` : ''}
+      ${served >= ORDERS.length ? `<div class="chapter-badge">${icon('heart')}Глава ${served >= LEVELS.length ? 2 : 1} пройдена!</div>` : ''}
       <div class="scroll" tabindex="0" aria-label="Гости и рецепты"><section class="shop">${this.shopHtml()}</section>${cards}</div>`, {
       trade: button => this.trade(SHOP.find(x => x.id === button.dataset.id)),
     }, { kind: 'book' });

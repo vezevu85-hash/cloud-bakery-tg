@@ -55,6 +55,8 @@ const dishHtml = tiles => {
     food.map(f => `<i style="${box(f.mid - f.shade / 2, f.base - .042, f.shade, .064)}"></i>`).join('')}<span class="food">${
     food.map(f => img(ASSETS.tiles[f.type]).replace('<img', `<img style="${box(f.x, f.y, f.size, f.size)}"`)).join('')}</span></span>`;
 };
+/* Метка сложного уровня: на кнопке пекарни и в шапке поля */
+const tierHtml = level => TIERS[level.tier] ? `<em class="tier">${icon('flame')}${TIERS[level.tier]}</em>` : '';
 const heartsHtml = (n, total) => `<span class="hearts" role="img" aria-label="Дружба ${n} из ${total}">${
   Array.from({ length: total }, (_, i) => icon(i < n ? 'heart' : 'heartEmpty')).join('')}</span>`;
 

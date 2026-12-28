@@ -41,7 +41,7 @@ const Match = {
     node.setAttribute('aria-label', `Побед подряд: ${Streak.count}`);
   },
   /* Общая часть событий аналитики */
-  where() { return { level: this.level.number, order: this.level.order + 1, streak: Streak.count }; },
+  where() { return { level: this.level.number, order: this.level.order + 1, tier: this.level.tier || 'intro', streak: Streak.count }; },
   /* «Жар печи»: от значка серии на поле слетают подаренные особые фишки. Свайп в это время запоминается */
   async warmUp(mine) {
     const size = BoardSkin.cell, from = Fx.center($('#match-streak')), placed = this.board.bestow(Streak.gifts);
@@ -130,7 +130,7 @@ const Match = {
       .map(({ r, c }) => ({ r, c, type: board.glaze[r][c] ? 'glaze' : 'steamer_box', hp: board.glaze[r][c] || board.steamer_box[r][c], pose: newPose() }));
     this.eachPiece((piece, r, c) => this.addTile(piece, r, c));
 
-    $('#level-name').innerHTML = `<b>Уровень ${level.number}</b>${level.name}`;
+    $('#level-name').innerHTML = `<b>Уровень ${level.number}</b>${tierHtml(level) || level.name}`;
     $('#goals').innerHTML = this.goals.map(g => `<div class="goal" data-type="${g.type}">${img(this.goalArt(g.type))}<b></b></div>`).join('');
     this.shown = this.goals.map(g => g.left);      // что показывает счётчик, пока фишки летят
     this.shown.forEach((_, i) => this.renderGoal(i));
@@ -138,7 +138,7 @@ const Match = {
     this.renderBoosters();
     this.renderMoves();
     this.renderScore();
-    this.say('smug', `Заказ ${this.order.guest.of}. ${this.goalText()}`);
+    this.say('smug', TIERS[level.tier] ? `${TIERS[level.tier]} заказ! Каждый ход на\u00a0счету, бустеры внизу.` : `Заказ ${this.order.guest.of}. ${this.goalText()}`);
 
     BoardSkin.start(this.boardEl, cells, n);         // после вёрстки: здесь один раз читаются размеры
 

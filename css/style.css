@@ -137,6 +137,10 @@ img { display: block; pointer-events: none; }
 }
 #btn-play b { font-size: 22px; text-wrap: balance; } #btn-play span { font-size: 16px; }
 
+/* Метка «Сложный» */
+.tier { display: inline-flex; align-items: center; gap: 2px; height: 22px; padding: 0 8px 1px 3px; font: inherit; font-weight: 700; font-size: 13.5px; line-height: 1; white-space: nowrap; color: #ffedb8; text-shadow: none; background: linear-gradient(#a8241f, #7c1418); border: 2px solid #ffc93c; border-radius: 11px; } .tier .icon { width: 16px; height: 16px; }
+#btn-play .tier { margin-left: 7px; vertical-align: middle; } #level-name .tier { height: 20px; margin-block: -1px; }
+
 /* ---------- 3 в ряд ---------- */
 .top { display: flex; align-items: center; gap: 10px; }
 .has-night .top { color: #fff3d8; text-shadow: 0 2px 4px #1a0c30; } .has-night .top .round { color: var(--ink); }
@@ -229,6 +233,7 @@ img { display: block; pointer-events: none; }
 .now { padding: 5px 14px; font-weight: 700; font-size: 14px; background: var(--gold); }
 .guest-card ul { list-style: none; padding: 4px 12px; }
 .guest-card li { display: flex; align-items: center; gap: 10px; padding: 8px 0; font-size: 15px; line-height: 1.25; } .guest-card li + li { border-top: 2px dashed var(--cream-d); }
+.guest-card .more { padding: 8px 14px 11px; font-size: 14px; line-height: 1.35; background: #f6e2bd80; } .guest-card .more b { font-size: 15px; }
 .guest-card li .dish { width: 72px; } .guest-card li p { font-size: 14px; }
 .shop { padding: 10px; margin-bottom: 12px; text-align: center; background: linear-gradient(#fff, #fff8ea); border: 3px solid var(--line); border-radius: 20px; box-shadow: inset 0 -5px 6px -3px #d9a86a70; }
 .shop header { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 8px; } .shop h3 { font-size: 19px; }
