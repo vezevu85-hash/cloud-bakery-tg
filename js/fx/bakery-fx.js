@@ -416,8 +416,10 @@ const BakeryFx = {
     Gfx.tint = 0xffffff;
   },
   drawDish() {
-    const { pic, pose: p } = this.dish, h = 40 / this.k;
-    Gfx.put(pic, 695.25, 1488, h * 1.5 * p.sx, h * p.sy, 0, 1, p.a, 0);
+    const { pic, pose: p } = this.dish, w = 66 / this.k;
+    if (this.night) Gfx.tint = this.TONES.stove;                         // тарелку греет свет фонариков
+    Gfx.put(pic, 695.25, 1488, w * p.sx, w * Dish.HEIGHT * p.sy, 0, 1, p.a, 0);
+    Gfx.tint = 0xffffff;
   },
   drawLight(now, K, q) {
     const { night, SUN, RAYS, FIRE } = this, G = Gfx;

@@ -187,7 +187,7 @@ const PLACEHOLDERS = (() => {
       return `<g transform="rotate(${tilt} ${x} ${y}) translate(${x} ${y})">
         <path d="M0 0V7M0 41V50" stroke-width="2.500"/>
         <path d="M-9 8H9C19 13 20 20 20 24S19 36 9 40H-9C-19 36 -20 28 -20 24S-19 13 -9 8Z" fill="${body}"/>
-        ${flat(`<path d="M-18.500 27Q0 36 18.500 27Q17 35 9 38.500H-9Q-17 35 -18.500 27Z" fill="${shade}"/>${ok ? `<ellipse cx="0" cy="21" rx="8" ry="9" fill="${p.glow}" opacity=".8"/>` : ''}`)}
+        ${flat(`<path d="M-18.5 27Q0 36 18.5 27Q17 35 9 38.500H-9Q-17 35 -18.5 27Z" fill="${shade}"/>${ok ? `<ellipse cx="0" cy="21" rx="8" ry="9" fill="${p.glow}" opacity=".8"/>` : ''}`)}
         <path d="M-10 7H10M-10 41H10" stroke-width="6"/><path d="M-9 7H9M-9 41H9" stroke="${cap}" stroke-width="2.500"/>
         ${ok ? '' : '<path d="M-6 14L2 22L-4 28L5 34" stroke-width="2.500"/>'}</g>`;
     };
@@ -312,7 +312,9 @@ const PLACEHOLDERS = (() => {
   const heart = fill => svg(100, 100, `<path d="M50 88C14 62 8 44 12 30C18 10 42 12 50 30C58 12 82 10 88 30C92 44 86 62 50 88Z" fill="${fill}" stroke-width="7"/>`);
   art['ui-heart'] = heart('#f0566a');
   art['ui-heart-empty'] = heart('#f3dcbb');
-  art['ui-plate'] = svg(100, 40, '<ellipse cx="50" cy="20" rx="46" ry="16" fill="#ffffff"/><ellipse cx="50" cy="17" rx="31" ry="8.5" fill="#e3f0ee" stroke="#8cc7b5" stroke-width="3"/>');
+  art['ui-plate'] = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="160" viewBox="0 0 100 40"><defs><linearGradient id="a" x2="0" y2="1"><stop stop-color="#fff"/><stop offset=".6" stop-color="#fdf6ea"/><stop offset="1" stop-color="#dcc7ae"/></linearGradient><linearGradient id="b" x2="0" y2="1"><stop stop-color="#cfe0da"/><stop offset=".5" stop-color="#f1f8f5"/><stop offset="1" stop-color="#fff"/></linearGradient></defs>
+    <path d="M3 18.5C3 30 24 38 50 38s47-8 47-19.5Z" fill="#b98f78" stroke="#6a3a35" stroke-width="2"/><ellipse cx="50" cy="18.5" rx="47.500" ry="16" fill="url(#a)" stroke="#6a3a35" stroke-width="2"/>
+    <ellipse cx="50" cy="18.5" rx="43" ry="13.6" fill="none" stroke="#e0a63c" stroke-width="1.1"/><ellipse cx="50" cy="19" rx="38" ry="11.2" fill="url(#b)" stroke="#6fb59f" stroke-width="1.6"/></svg>`;
   art['ui-book'] = svg(100, 100, '<path d="M50 24Q32 10 8 16V80Q32 74 50 88Q68 74 92 80V16Q68 10 50 24Z" fill="#fff8ea" stroke-width="7"/><path d="M50 24V86" stroke-width="5"/><path d="M71 60C58 50 57 44 59 39C62 33 69 35 71 41C73 35 80 33 83 39C85 44 84 50 71 60Z" fill="#f0566a" stroke-width="4"/><path d="M20 34H38M20 48H38M20 62H34" stroke-width="5"/>');
   art.guest = svg(100, 100, '<path d="M14 98Q14 60 50 60Q86 60 86 98Z" fill="#8fc6e8"/><circle cx="50" cy="38" r="26" fill="#fff1dc"/><path d="M40 37V41M60 37V41M42 50Q50 56 58 50" stroke-width="5"/>');
   art['ui-coin'] = svg(100, 100, `<circle cx="50" cy="50" r="40" fill="#ffc93c" stroke-width="7"/>${flat('<path d="M87 50A37 37 0 0 1 20 72A40 40 0 0 0 87 50Z" fill="#ee9f1f"/>')}

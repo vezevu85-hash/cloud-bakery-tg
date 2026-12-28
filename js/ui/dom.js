@@ -28,9 +28,33 @@ function spriteUrl(ref) {
 const img = (ref, className = '', alt = '') =>
   `<img src="${spriteUrl(ref)}" ${ref.fallback ? `data-src="${ref.src}" data-fallback="${ref.fallback}"` : ''} class="${className}" alt="${alt}" decoding="sync" draggable="false">`;
 
-/* Блюдо: ингредиенты заказа на тарелке */
-const dishHtml = tiles => `<span class="dish n${tiles.length}" aria-hidden="true">${img(ASSETS.ui.plate, 'plate')}<span class="food">${
-  tiles.map(t => img(ASSETS.tiles[t])).join('')}</span></span>`;
+/* Блюдо на тарелке: одна раскладка для окон, облачка заказа, Книги гостей и летящей тарелки.
+   Единица — ширина тарелки. bounds — где на картинке 256×256 сам предмет, foot — ширина его опоры */
+const Dish = {
+  HEIGHT: .58, PLATE: [.5, .375, 1, .4],
+  bounds: { bao: [6, 25, 250, 231, .86], lantern: [48, 6, 207, 250, .5], lotus: [7, 24, 250, 231, .7], mandarin: [13, 6, 242, 250, .62], tea: [6, 38, 250, 218, .6] },
+  layout(tiles) {
+    const n = tiles.length, [maxW, maxH, lap] = [[.52, .42, 0], [.385, .405, .015], [.3, .34, .04]][n - 1];
+    const food = tiles.map(type => {
+      const [l, t, r, b, foot] = this.bounds[type], k = Math.min(maxW / (r - l), maxH / (b - t));
+      return { type, k, w: (r - l) * k, l, b, foot };
+    });
+    let x = .5 - (food.reduce((sum, f) => sum + f.w, 0) - lap * (n - 1)) / 2;
+    food.forEach((f, i) => {
+      const back = n === 3 && i === 1, base = n === 1 ? .43 : back ? .355 : .425;       // средний из трёх стоит в глубине
+      Object.assign(f, { back, base, mid: x + f.w / 2, x: x - f.l * f.k, y: base - f.b * f.k, size: 256 * f.k, shade: f.w * f.foot * 1.25 });
+      x += f.w - lap;
+    });
+    return food.sort((a, b) => b.back - a.back);
+  },
+};
+const dishHtml = tiles => {
+  const box = (x, y, w, h) => `left:${(x * 100).toFixed(1)}%;top:${(y / Dish.HEIGHT * 100).toFixed(1)}%;width:${(w * 100).toFixed(1)}%;height:${(h / Dish.HEIGHT * 100).toFixed(1)}%`;
+  const [px, py, pw, ph] = Dish.PLATE, food = Dish.layout(tiles);
+  return `<span class="dish" aria-hidden="true">${img(ASSETS.ui.plate, 'plate').replace('<img', `<img style="${box(px - pw / 2, py - ph / 2, pw, ph)}"`)}${
+    food.map(f => `<i style="${box(f.mid - f.shade / 2, f.base - .042, f.shade, .064)}"></i>`).join('')}<span class="food">${
+    food.map(f => img(ASSETS.tiles[f.type]).replace('<img', `<img style="${box(f.x, f.y, f.size, f.size)}"`)).join('')}</span></span>`;
+};
 const heartsHtml = (n, total) => `<span class="hearts" role="img" aria-label="Дружба ${n} из ${total}">${
   Array.from({ length: total }, (_, i) => icon(i < n ? 'heart' : 'heartEmpty')).join('')}</span>`;
 

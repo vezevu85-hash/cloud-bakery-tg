@@ -212,12 +212,16 @@ const Bakery = {
   async bakeDish(tiles) {
     const name = 'dish' + tiles;
     if (this[name]) return this[name];
-    const [plate, ...food] = await Promise.all([ASSETS.ui.plate, ...tiles.map(t => ASSETS.tiles[t])].map(pictureReady));
-    const H = 200, ctx = Tex.canvas(H * 1.5, H * 1.2).getContext('2d'), n = food.length, lay = [[.864, 0], [.736, .551], [.624, .386]][n - 1];
-    ctx.translate(0, H * .1);
-    const k = Math.min(H * 1.5 / plate.naturalWidth, H * .5 / plate.naturalHeight), pw = plate.naturalWidth * k, ph = plate.naturalHeight * k;
-    ctx.drawImage(plate, H * .75 - pw / 2, H * .75 - ph / 2, pw, ph);
-    food.forEach((art, i) => { const s = lay[0] * H; if (art) ctx.drawImage(art, H * .75 + (i - (n - 1) / 2) * lay[1] * H - s / 2, H * .8 - s - (n === 3 && i === 1 ? s * .16 : 0), s, s); });
+    const food = Dish.layout(tiles), [plate, ...art] = await Promise.all([ASSETS.ui.plate, ...food.map(f => ASSETS.tiles[f.type])].map(pictureReady));
+    const W = 320, ctx = Tex.canvas(W, Math.round(W * Dish.HEIGHT)).getContext('2d'), [px, py, pw, ph] = Dish.PLATE;
+    ctx.scale(W, W);
+    ctx.drawImage(plate, px - pw / 2, py - ph / 2, pw, ph);
+    for (const f of food) {                               // контактная тень под каждым предметом
+      ctx.save(); ctx.translate(f.mid, f.base - .01); ctx.scale(f.shade / 2, .032);
+      ctx.fillStyle = Tex.radial(ctx, 0, 0, 1, [[0, '#4a2a2299'], [.55, '#4a2a2266'], [1, '#4a2a2200']]); ctx.fillRect(-1, -1, 2, 2);
+      ctx.restore();
+    }
+    food.forEach((f, i) => art[i] && ctx.drawImage(art[i], f.x, f.y, f.size, f.size));
     return this[name] = Gfx.add(ctx.canvas);
   },
   /* Горячая тарелка летит по дуге, за ней тянется пар и золотые искры */
@@ -232,7 +236,7 @@ const Bakery = {
         rot = Math.sin(u * 6.283) * .122; s = u < .3 ? mix(.35, 1.2, u / .3) : mix(1.2, .7, (u - .3) / .7);
         if ((puff -= dt) < 0) { puff = .045; Fx.steam(x, y - 16, 30); Fx.burst(x, y + 14, GOLD, 1, 10, 'spark'); }
       },
-      draw: () => Gfx.put(plate, x, y, 99 * s, 79.2 * s, rot, 1, 1, 0),
+      draw: () => Gfx.put(plate, x, y, 104 * s, 104 * Dish.HEIGHT * s, rot, 1, 1, 0),
     }, resolve));
   },
 
@@ -241,10 +245,10 @@ const Bakery = {
     const { guest, visit } = order, hearts = visit + 1, total = guest.visits.length;
     return new Promise(resolve => {
       const finish = () => { Modal.close(); resolve(); };
-      Modal.open(`<div class="entry-face">${img(ASSETS.guests[guest.id].happy, '', guest.name)}</div>
-        <h2>${hearts === total ? `${guest.name} теперь ваш друг!` : 'Дружба крепнет!'}</h2>
+      Modal.open(`<h2>${hearts === total ? `${guest.name} теперь ваш друг!` : 'Дружба крепнет!'}</h2>
         ${heartsHtml(hearts, total)}
-        <div class="served">${dishHtml(order.icon)}<span><small>Новый рецепт</small>${order.dish}</span></div>
+        <div class="hero glow">${img(ASSETS.guests[guest.id].happy, '', guest.name)}</div>
+        <div class="served">${dishHtml(order.icon)}<span><small>Новый рецепт</small><b>${order.dish}</b></span></div>
         <p>${order.summary}</p>
         <button class="btn play" data-act="ok">Записать в Книгу гостей</button>`, { ok: finish }, { dismissable: false, kind: 'entry' });
       animate($$('#modal .hearts .icon')[visit], [{ transform: 'scale(0)' }, { transform: 'scale(0)', offset: 0.35 }, { transform: 'scale(1.7) rotate(-12deg)', offset: 0.65 }, { transform: 'none' }], { duration: 800 });
@@ -325,18 +329,19 @@ const Bakery = {
   },
 
   openSettings() {
-    const label = () => `Звук: ${Save.data.sound ? 'включён' : 'выключен'}`;
-    const sharp = () => `Чёткость: ${Quality.LABELS[Quality.choice]}`;
-    const meter = () => `Счётчик кадров: ${Save.data.showFps ? 'включён' : 'выключен'}`;
+    const row = (name, value, on = true) => `<span>${name}</span><b class="${on ? '' : 'off'}">${value}</b>`;
+    const label = () => row('Звук', Save.data.sound ? 'включён' : 'выключен', Save.data.sound);
+    const sharp = () => row('Чёткость', Quality.LABELS[Quality.choice]);
+    const meter = () => row('Счётчик кадров', Save.data.showFps ? 'включён' : 'выключен', Save.data.showFps);
     Modal.open(`<h2>Настройки</h2>
-      <button class="btn" data-act="sound">${label()}</button>
-      <button class="btn" data-act="quality">${sharp()}</button>
-      <button class="btn" data-act="meter">${meter()}</button>
+      <button class="btn row" data-act="sound">${label()}</button>
+      <button class="btn row" data-act="quality">${sharp()}</button>
+      <button class="btn row" data-act="meter">${meter()}</button>
       <button class="btn danger" data-act="reset">Начать игру заново</button>
       <p class="version">v${VERSION}</p>`, {
-      quality: button => { Quality.next(); button.textContent = sharp(); },
-      meter: button => { Save.commit({ showFps: !Save.data.showFps }); Meter.apply(); button.textContent = meter(); },
-      sound: button => { Save.commit({ sound: !Save.data.sound }); button.textContent = label(); Sound.tap(); },
+      quality: button => { Quality.next(); button.innerHTML = sharp(); },
+      meter: button => { Save.commit({ showFps: !Save.data.showFps }); Meter.apply(); button.innerHTML = meter(); },
+      sound: button => { Save.commit({ sound: !Save.data.sound }); button.innerHTML = label(); Sound.tap(); },
       reset: () => Modal.open(`<h2>Начать заново?</h2><p>Уровни, монеты, покупки, дружба с гостями и рецепты пропадут. Вернуть их не получится.</p>
         <button class="btn danger" data-act="yes">Стереть прогресс</button><button class="btn" data-act="close">Отмена</button>`, {
         yes: () => { Modal.close(); Save.reset(); this.dress(); this.enter(); },

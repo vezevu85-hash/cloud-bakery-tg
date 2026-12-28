@@ -590,11 +590,11 @@ const Match = {
     Sound.win();
     Telegram_.haptic('success');
     const { guest, dish, icon: plate } = this.order;
-    Modal.open(`<div class="hero">${img(ASSETS.characters.bao.excited, '', 'Радостный Бао')}</div>
-      <h2>Готово, с пылу с жару!</h2>
-      <div class="served">${dishHtml(plate)}<span>${dish}</span></div>
-      <div class="rewards"><span>${icon('coin')}+${B.winCoins + bonus}</span></div>
-      <p>Счёт ${this.score.toLocaleString('ru-RU')}${bonus ? `. За оставшиеся ходы (${this.moves}) добавили ${bonus} монет` : ''}.</p>
+    Modal.open(`<h2>Готово, с\u00a0пылу с\u00a0жару!</h2>
+      <div class="hero glow">${img(ASSETS.characters.bao.excited, '', 'Радостный Бао')}</div>
+      <div class="served tall">${dishHtml(plate)}<b>${dish}</b></div>
+      <dl class="tally"><div><dt>Счёт</dt><dd>${this.score.toLocaleString('ru-RU')}</dd></div><div><dt>Монеты</dt><dd>${icon('coin')}+${B.winCoins + bonus}</dd></div>${
+        bonus ? `<p>За победу ${B.winCoins} и за ходы в\u00a0запасе\u00a0${bonus}</p>` : ''}</dl>
       <button class="btn play" data-act="serve">Подать блюдо</button>`, {
       serve: () => { Modal.close(); App.show('bakery'); },
     }, { dismissable: false });
@@ -608,8 +608,9 @@ const Match = {
     Telegram_.haptic('error');
     const B = BALANCE, enough = Save.data.coins >= B.extraMovesCost;
     const left = this.goals.filter(g => g.left).map(g => `<span>${img(this.goalArt(g.type))}${g.left}</span>`).join('');
-    Modal.open(`<div class="hero">${img(ASSETS.characters.bao.sad, '', 'Грустный Бао')}</div>
-      <h2>Ходы закончились</h2><p>Осталось собрать:</p><div class="rewards">${left}</div>
+    Modal.open(`<h2>Ходы закончились</h2>
+      <div class="hero dim">${img(ASSETS.characters.bao.sad, '', 'Грустный Бао')}</div>
+      <div class="served tall"><span>Осталось собрать</span><div class="rewards">${left}</div></div>
       <button class="btn primary" data-act="more" ${enough ? '' : 'disabled'}>+${B.extraMoves} ходов ${icon('coin')}${B.extraMovesCost}</button>
       <button class="btn ${enough ? '' : 'play'}" data-act="retry">Ещё раз</button>
       <button class="btn" data-act="home">В пекарню</button>`, {

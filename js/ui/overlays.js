@@ -78,6 +78,7 @@ const Dialogue = {
       ref => { $('.portrait', root).innerHTML = img(ref, '', this.NAMES[who]); }, () => !this.finish || this.lines[this.index] !== line);
     $('.speaker', root).textContent = this.NAMES[who];
     $('.line', root).textContent = text;
+    $('.skip', root).hidden = this.lines.length < 2;                  // одну реплику пропускать незачем
     $('.next', root).textContent = this.index === this.lines.length - 1 ? 'Понятно' : 'Далее';
     animate($('.portrait img', root), [
       { transform: 'translateY(24px) scale(.94,1.04)', opacity: 0 },
