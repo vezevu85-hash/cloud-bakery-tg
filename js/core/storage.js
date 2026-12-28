@@ -17,6 +17,9 @@ const Save = {
     serving: false,      // уровень пройден, но блюдо ещё не подано (сцена на террасе не досмотрена)
     coins: 0,
     gifts: Object.fromEntries(BOOSTERS.map(b => [b.id, 1])),   // бесплатные бустеры: тратятся раньше монет
+    streak: 0,           // «Жар печи»: победы подряд, см. rewards.js
+    risk: false,         // открыто окно поражения, серия под угрозой
+    daily: { day: 0, last: '' },       // «Подарок от Бао»: следующая ячейка 0…6 и дата последнего получения
     notice: null,        // { coins } — разовое сообщение после обновления со старой версии
     seenDialogues: [],
     sound: true,
@@ -35,8 +38,8 @@ const Save = {
     const whole = (v, low, high) => typeof v !== 'boolean' && v !== null && v !== '' && Number.isFinite(Number(v)) ? Math.min(high, Math.max(low, Math.floor(Number(v)))) : null;
     const names = v => Array.isArray(v) ? [...new Set(v.filter(x => typeof x === 'string'))] : [];
     out.version = Math.max(this.VERSION, whole(raw.version, 0, 999) ?? 0);
-    for (const [name, low, high] of [['served', 0, 99999], ['coins', 0, 9999999], ['epoch', 0, 1e9], ['rev', 0, 1e12]]) out[name] = whole(raw[name], low, high) ?? base[name];
-    for (const name of ['serving', 'sound', 'showFps']) out[name] = typeof raw[name] === 'boolean' ? raw[name] : base[name];
+    for (const [name, low, high] of [['served', 0, 99999], ['coins', 0, 9999999], ['streak', 0, 99999], ['epoch', 0, 1e9], ['rev', 0, 1e12]]) out[name] = whole(raw[name], low, high) ?? base[name];
+    for (const name of ['serving', 'risk', 'sound', 'showFps']) out[name] = typeof raw[name] === 'boolean' ? raw[name] : base[name];
     // Уровень и число заказов идут рядом: если одно потерялось, восстанавливаем по другому
     const level = whole(raw.level, 1, 99999);
     out.level = level ?? out.served + 1 + out.serving;
@@ -44,6 +47,8 @@ const Save = {
     for (const name of ['seenDialogues', 'owned', 'worn']) out[name] = names(raw[name]);
     out.worn = out.worn.filter(id => out.owned.includes(id));
     out.gifts = Object.fromEntries(BOOSTERS.map(b => [b.id, whole(raw.gifts?.[b.id], 0, 99) ?? 1]));
+    const { day, last } = raw.daily && typeof raw.daily === 'object' ? raw.daily : {};
+    out.daily = { day: whole(day, 0, DAILY_GIFTS.length - 1) ?? 0, last: /^\d{4}-\d\d-\d\d$/.test(last) ? last : '' };
     out.quality = ['auto', 'high', 'normal'].includes(raw.quality) ? raw.quality : base.quality;
     out.notice = raw.notice && typeof raw.notice === 'object' ? { coins: whole(raw.notice.coins, 0, 9999999) ?? 0 } : null;
     delete out.meter;                                // в v5.2 счётчик был включён у всех, теперь он спрятан
@@ -97,8 +102,8 @@ const Save = {
     Cloud.push(now);
   },
   reset() {
-    const { sound, quality, showFps, epoch } = this.data;
-    this.commit({ ...this.defaults(), sound, quality, showFps, epoch: epoch + 1, rev: this.data.rev }, true);
+    const { sound, quality, showFps, epoch, daily } = this.data;       // сброс не даёт второй подарок за день
+    this.commit({ ...this.defaults(), sound, quality, showFps, daily, epoch: epoch + 1, rev: this.data.rev }, true);
   },
   /* Какая из записей свежее: сначала сбросы, потом заказы и уровень, потом номер записи */
   ahead(a, b) {

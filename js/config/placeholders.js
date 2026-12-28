@@ -322,6 +322,9 @@ const PLACEHOLDERS = (() => {
   art['ui-gear'] = svg(100, 100, `${[0, 45, 90, 135].map(a => `<path d="M50 14V86" transform="rotate(${a} 50 50)" stroke-width="17"/>`).join('')}<circle cx="50" cy="50" r="19" stroke-width="18"/><circle cx="50" cy="50" r="11" fill="#fff6e6" stroke="none"/>`);
   art['ui-pause'] = svg(100, 100, '<path d="M34 24V76M66 24V76" stroke-width="17"/>');
   art['ui-check'] = svg(100, 100, '<circle cx="50" cy="50" r="42" fill="#3fae86" stroke-width="7"/><path d="M30 52L45 66L71 36" stroke="#fff" stroke-width="11"/>');
+  art['ui-flame'] = svg(100, 100, `<path d="M52 6C58 26 84 38 84 64C84 82 70 94 50 94C30 94 16 82 16 63C16 48 26 42 30 28C38 32 41 38 42 44C50 34 54 22 52 6Z" fill="#f4602f" stroke-width="7"/>${flat('<path d="M52 42C54 54 69 60 69 73C69 83 61 88 50 88C39 88 32 82 32 72C32 64 38 61 40 54C44 57 46 60 46 63C50 57 53 50 52 42Z" fill="#ffc93c"/><path d="M51 66C53 72 59 74 59 80C59 85 55 87 50 87C45 87 42 84 42 80C42 74 49 73 51 66Z" fill="#fff3b8"/>')}`);
+  art['ui-chest'] = svg(120, 100, `<path d="M12 46Q12 14 40 14H80Q108 14 108 46Z" fill="#d8412f" stroke-width="6"/><path d="M10 46H110V84Q110 92 102 92H18Q10 92 10 84Z" fill="#c23527" stroke-width="6"/>
+    <path d="M30 16V92M90 16V92" stroke="#ffc93c" stroke-width="9"/><path d="M10 48H110" stroke="#ffc93c" stroke-width="9"/><path d="M48 38H72V58Q72 68 60 68Q48 68 48 58Z" fill="#ffe28a" stroke-width="5"/><circle cx="60" cy="51" r="4.5" fill="#5a2a22"/>`);
 
   return art;
 })();

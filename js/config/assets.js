@@ -95,5 +95,7 @@ const ASSETS = {
     flour: 'tex:flour2',
     exit:  'svg:exit-arrow',
     book:  'svg:ui-book',
+    flame: 'svg:ui-flame',
+    chest: 'svg:ui-chest',
   },
 };

@@ -23,6 +23,7 @@ const Match = {
   async enter() {
     this.order = getOrder(Save.data.served);
     const mine = this.setup(getLevel(this.order.index, Save.data.level));
+    track('level_start', { ...this.where(), moves: this.moves });
     // Обучение до текущего уровня включительно: так новые механики увидят и те, кто прошёл игру раньше
     for (const key of LEVELS.slice(0, this.level.order + 1).flatMap(l => l.intro || [])) {
       await Dialogue.playOnce(key);
@@ -30,7 +31,41 @@ const Match = {
     }
     this.coach = this.level.order === 0 && !Save.data.seenDialogues.includes('level_1');
     if (this.coach) this.lesson();
-    this.unlock();
+    if (Streak.count) await this.warmUp(mine);
+    if (mine === this.session) this.unlock();
+  },
+  renderStreak() {
+    const node = $('#match-streak');
+    node.hidden = !Streak.count;
+    node.innerHTML = icon('flame') + `<b>${Streak.count}</b>`;
+    node.setAttribute('aria-label', `Побед подряд: ${Streak.count}`);
+  },
+  /* Общая часть событий аналитики */
+  where() { return { level: this.level.number, order: this.level.order + 1, streak: Streak.count }; },
+  /* «Жар печи»: от значка серии на поле слетают подаренные особые фишки. Свайп в это время запоминается */
+  async warmUp(mine) {
+    const size = BoardSkin.cell, from = Fx.center($('#match-streak')), placed = this.board.bestow(Streak.gifts);
+    this.busy = true;
+    this.say('happy', `Побед подряд: ${Streak.count}! Жаркая печь дарит ${['бамбуковый ветер', 'ветер и\u00a0паровой заряд', 'ветер, заряд и\u00a0лотос'][placed.length - 1]}.`);
+    animate($('#match-streak'), [{ transform: 'none' }, { transform: 'scale(1.25)' }, { transform: 'none' }], { duration: 420 });
+    await Clock.wait(300);
+    if (mine !== this.session) return;
+    await Promise.all(placed.map(async ({ r, c, piece }, i) => {
+      const at = this.cellCenter(r, c), node = this.nodes.get(piece.id);
+      await Clock.wait(i * 130);
+      if (mine !== this.session) return;
+      Sound.whoosh();
+      await Fx.fly(ASSETS.specials[piece.special], from, at, size);
+      if (mine === this.session) this.land(node, piece, at, size);
+    }));
+  },
+  /* Фишка превратилась в особую: прилетела с салютом или с подарком */
+  land(node, piece, at, size) {
+    this.paintTile(node, piece);
+    Sound.pop();
+    Telegram_.haptic('light');
+    Fx.burst(...at, GOLD, 5, size * .8, 'spark');
+    Tween.run(node.inner, [key(0, 0, 1.4), key(0, 0, .9), key()], { duration: 220 });
   },
   /* Первый уровень учит без диалога: подсветка нужной пары и короткая строка */
   lesson() {
@@ -82,6 +117,8 @@ const Match = {
     this.moves = level.moves;
     this.score = 0;
     this.selected = null;
+    this.used = this.extra = 0;   // бустеров потрачено, раз куплены ходы
+    this.touched = false;         // сделан хотя бы один ход: выход уже считается поражением
     this.won = false;             // победа уже записана, идёт только представление
     this.flights = [];            // фишки, которые сейчас летят к целям
     this.nodes = new Map();       // id фишки → её вид на поле
@@ -97,6 +134,7 @@ const Match = {
     $('#goals').innerHTML = this.goals.map(g => `<div class="goal" data-type="${g.type}">${img(this.goalArt(g.type))}<b></b></div>`).join('');
     this.shown = this.goals.map(g => g.left);      // что показывает счётчик, пока фишки летят
     this.shown.forEach((_, i) => this.renderGoal(i));
+    this.renderStreak();
     this.renderBoosters();
     this.renderMoves();
     this.renderScore();
@@ -279,6 +317,7 @@ const Match = {
     }
     if (this.coach) this.endLesson();
     this.moves--;
+    this.touched = true;
     this.renderMoves();
     await this.runTurn({ swap: [a, b] }, mine);
   },
@@ -289,6 +328,7 @@ const Match = {
     this.unselect();
     this.clearHint();
     this.moves--;
+    this.touched = true;
     this.renderMoves();
     await this.runTurn({ tap: cell }, this.session);
   },
@@ -601,6 +641,9 @@ const Match = {
     this.locked = this.busy = true;
     this.clearHint();
     Save.commit(gifts[booster.id] ? { gifts: { ...gifts, [booster.id]: gifts[booster.id] - 1 } } : { coins: coins - booster.cost });
+    if (!gifts[booster.id]) track('buy_booster', { level: this.level.number, id: booster.id, cost: booster.cost, coins: Save.data.coins });
+    this.used++;
+    this.touched = true;
     Telegram_.haptic('medium');
     this.disarm();
     await this.playBooster(booster.id, Fx.center(button), cell);
@@ -687,13 +730,9 @@ const Match = {
     Sound.whoosh();
     await Fx.fly(ASSETS.specials[piece.special], from, at, size);
     if (mine !== this.session) return;
-    this.paintTile(node, piece);
     this.score += BALANCE.scorePerMatch;
     this.renderScore();
-    Sound.pop();
-    Telegram_.haptic('light');
-    Fx.burst(...at, GOLD, 5, size * .8, 'spark');
-    Tween.run(node.inner, [key(0, 0, 1.4), key(0, 0, .9), key()], { duration: 220 });
+    this.land(node, piece, at, size);
   },
   /* stray — касание поля: первые полсекунды это может быть хвост последнего свайпа */
   skipSalute(stray = false) {
@@ -767,7 +806,9 @@ const Match = {
     this.won = true;
     this.prize = { bonus: this.moves * BALANCE.coinsPerMoveLeft };
     this.prize.total = BALANCE.winCoins + this.prize.bonus;
-    Save.commit({ level: this.level.number + 1, serving: true, coins: Save.data.coins + this.prize.total }, true);
+    Save.commit({ level: this.level.number + 1, serving: true, coins: Save.data.coins + this.prize.total, ...Streak.won() }, true);
+    this.renderStreak();
+    track('level_win', { ...this.where(), moves_left: this.moves, boosters: this.used, extra_moves: this.extra, coins: this.prize.total });
   },
   win() {
     const { bonus, total } = this.prize;
@@ -780,6 +821,7 @@ const Match = {
       <div class="served tall">${dishHtml(plate)}<b>${dish}</b></div>
       <dl class="tally"><div><dt>Счёт</dt><dd>${this.score.toLocaleString('ru-RU')}</dd></div><div><dt>Монеты</dt><dd>${icon('coin')}+${total}</dd></div>${
         bonus ? `<p>За победу ${BALANCE.winCoins} и за ходы в\u00a0запасе\u00a0${bonus}</p>` : ''}</dl>
+      <div class="warm">${icon('flame')}<b>Побед подряд: ${Streak.count}</b><span aria-label="На старте следующего уровня">${Streak.gifts.map(id => img(ASSETS.specials[id])).join('')}</span></div>
       <button class="btn play" data-act="serve">Подать блюдо</button>`, {
       serve: () => { Modal.close(); App.show('bakery'); },
     }, { dismissable: false });
@@ -805,18 +847,23 @@ const Match = {
     this.busy = false;
     this.queued = null;
     this.clearHint();
-    const B = BALANCE, enough = Save.data.coins >= B.extraMovesCost, near = this.nearMiss();
+    const B = BALANCE, enough = Save.data.coins >= B.extraMovesCost, near = this.nearMiss(), streak = Streak.count;
+    this.fail('moves');
+    Streak.threaten();
     if (near) Sound.near(); else Sound.lose();
     Telegram_.haptic(near ? 'warning' : 'error');
     const left = this.goals.filter(g => g.left).map(g => `<span>${img(this.goalArt(g.type))}${g.left}</span>`).join('');
     Modal.open(`<h2>${near ? near.title : 'Ходы закончились'}</h2>
       <div class="hero ${near ? 'glow' : 'dim'}">${img(ASSETS.characters.bao[near ? 'surprised' : 'sad'], '', near ? 'Взволнованный Бао' : 'Грустный Бао')}</div>
       <div class="served tall ${near ? 'near' : ''}"><span>${near ? near.text : 'Осталось собрать'}</span><div class="rewards">${left}</div></div>
+      ${streak ? `<div class="warm risk">${icon('flame')}<b>Серия из\u00a0${Streak.text(streak)} сгорит!</b></div>` : ''}
       <button class="btn ${near && enough ? 'play' : 'primary'}" data-act="more" ${enough ? '' : 'disabled'}>+${B.extraMoves} ходов ${icon('coin')}${B.extraMovesCost}</button>
       <button class="btn ${enough ? '' : 'play'}" data-act="retry">Ещё раз</button>
       <button class="btn" data-act="home">В пекарню</button>`, {
       more: () => {
-        Save.commit({ coins: Save.data.coins - B.extraMovesCost });
+        Save.commit({ coins: Save.data.coins - B.extraMovesCost, ...Streak.rescue() }, true);
+        this.extra++;
+        track('buy_moves', { ...this.where(), cost: B.extraMovesCost, coins: Save.data.coins });
         Modal.close();
         this.moves += B.extraMoves;
         this.renderMoves();
@@ -825,20 +872,30 @@ const Match = {
         this.busy = true;
         this.afterTurn(this.session);
       },
-      retry: () => { Modal.close(); this.enter(); },
-      home: () => { Modal.close(); App.show('bakery'); },
+      retry: () => { Streak.lose('fail'); Modal.close(); this.enter(); },
+      home: () => { Streak.lose('fail'); Modal.close(); App.show('bakery'); },
     }, { dismissable: false });
   },
 
+  fail(reason) {
+    track('level_fail', { ...this.where(), reason, left: this.goals.reduce((sum, g) => sum + g.left, 0), boosters: this.used, extra_moves: this.extra });
+  },
+  /* Бросить начатый уровень — то же поражение, иначе серию можно было бы сберечь выходом */
+  quit() {
+    if (this.won || !this.touched) return;
+    this.fail('quit');
+    Streak.lose('quit');
+  },
   openPause() {
     if (!$('#modal').hidden) return;
     this.queued = this.drag = null;
-    const home = () => { Modal.close(); App.show('bakery'); };
+    const home = () => { this.quit(); Modal.close(); App.show('bakery'); }, burn = this.touched && !this.won && Streak.count;
     Modal.open(`<h2>Пауза</h2><p>Если выйти, этот заход на уровень сгорит. Заказ подождёт, монеты останутся.</p>
+      ${burn ? `<div class="warm risk">${icon('flame')}<b>Серия из\u00a0${Streak.text(burn)} сгорит!</b></div>` : ''}
       <button class="btn play" data-act="close">Продолжить</button>
       <button class="btn" data-act="retry">Начать уровень заново</button>
       <button class="btn" data-act="home">В пекарню</button>`, {
-      retry: () => { if (this.won) return home(); Modal.close(); this.enter(); },      // пока окно было открыто, уровень уже выигран
+      retry: () => { if (this.won) return home(); this.quit(); Modal.close(); this.enter(); },      // пока окно было открыто, уровень уже выигран
       home,
     });
   },

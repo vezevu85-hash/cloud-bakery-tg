@@ -42,6 +42,7 @@ const App = {
   await Promise.race([new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))), wait(400)]);   // первый кадр сцены уже на экране
   Splash.hide();
   await wait(280);
+  Streak.settle();
   App.show('bakery');
   Loader.later(Bakery.laterArt());
   document.fonts.load("700 40px 'Balsamiq Sans'", 'Вкусно 0+×').catch(() => {}).then(() => Spr.prepare());

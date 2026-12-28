@@ -87,6 +87,21 @@ class Board {
     } while (!this.findMoves().length);
   }
 
+  /* Подаренные особые фишки на старте. Занимают места обычных фишек: никогда не попадают на глазурь, пароварку,
+   * предмет, дыру или другую особую фишку, а рядом всегда есть с чем поменяться. Возвращает [{ r, c, piece }] */
+  bestow(kinds) {
+    const placed = [], sides = [[0, 1], [0, -1], [1, 0], [-1, 0]];
+    for (const special of kinds) {
+      const free = this.allCells().filter(({ r, c }) => this.typeAt(r, c) && this.isFree(r, c) && sides.some(([y, x]) => this.typeAt(r + y, c + x) && this.isFree(r + y, c + x)));
+      const apart = free.filter(a => placed.every(b => Math.max(Math.abs(a.r - b.r), Math.abs(a.c - b.c)) > 1));      // порознь, если есть место
+      const list = apart.length ? apart : free, at = list[Math.floor(this.rng() * list.length)];
+      if (!at) break;
+      const piece = Object.assign(this.grid[at.r][at.c], { type: null, special, dir: special === 'wind_arrow' ? this.rng() < .5 ? 'h' : 'v' : undefined });
+      placed.push({ ...at, piece });
+    }
+    return placed;
+  }
+
   isAdjacent(a, b) { return Math.abs(a.r - b.r) + Math.abs(a.c - b.c) === 1; }
 
   swap(a, b) {

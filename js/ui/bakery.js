@@ -25,6 +25,11 @@ const Bakery = {
     $('#order').addEventListener('click', () => this.cook());
     $('#btn-play').addEventListener('click', () => this.cook());
     $('#btn-book').addEventListener('click', () => { Sound.tap(); this.openBook(); });
+    $('#stat-streak').addEventListener('click', () => { Sound.tap(); this.openStreak(); });
+    // Игра висела свёрнутой до следующего дня
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && App.current === 'bakery' && !$('#order').hidden && $('#modal').hidden && $('#dialogue').hidden && Daily.due) this.daily();
+    });
     $('#btn-settings').addEventListener('click', () => { Sound.tap(); this.openSettings(); });
   },
 
@@ -60,7 +65,7 @@ const Bakery = {
   async enter() {
     const mine = ++this.visit, here = () => mine === this.visit;
     $('#order').hidden = true;
-    if (Cloud.adopt()) this.dress();                   // на другом устройстве ушли дальше
+    if (Cloud.adopt()) { Streak.settle(); this.dress(); }                   // на другом устройстве ушли дальше
     this.clearTable();
     BakeryFx.start();
     this.showGuest(Save.data.serving);
@@ -77,6 +82,10 @@ const Bakery = {
     if (!here()) return;
     if (Save.data.serving) {
       await this.serve(here);
+      if (!here()) return;
+    }
+    if (Daily.due) {
+      await this.daily();
       if (!here()) return;
     }
     await this.arrive(here);
@@ -102,6 +111,9 @@ const Bakery = {
     const hearts = Math.min(served, ORDERS.length);
     $('#stat-hearts').innerHTML = icon('heart') + `<b>${hearts}</b>`;
     $('#stat-coins').innerHTML = icon('coin') + `<b>${coins}</b>`;
+    $('#stat-streak').hidden = !Streak.count;
+    $('#stat-streak').innerHTML = icon('flame') + `<b>${Streak.count}</b>`;
+    $('#stat-streak').setAttribute('aria-label', `Жар печи, побед подряд: ${Streak.count}`);
     $('#btn-play').disabled = serving;
     $('#btn-play').innerHTML = serving ? `<b>Подаём заказ ${order.guest.of}</b>` : `<b>Готовить заказ ${order.guest.of}</b><span>Уровень ${level}</span>`;
     const done = hearts === ORDERS.length;
@@ -245,15 +257,55 @@ const Bakery = {
 
   /* Плашка «дружба крепнет»: не ждёт нажатия */
   toast({ guest, visit }) {
-    const node = $('#toast'), hearts = visit + 1;
-    node.innerHTML = `${heartsHtml(hearts, guest.visits.length)}<span><b>Дружба крепнет!</b>Новый рецепт в\u00a0Книге гостей</span>`;
+    this.pop(heartsHtml(visit + 1, guest.visits.length), 'Дружба крепнет!', 'Новый рецепт в\u00a0Книге гостей', visit);
+  },
+  pop(pic, title, text, star = 0) {
+    const node = $('#toast');
+    node.innerHTML = `${pic}<span><b>${title}</b>${text}</span>`;
+    node.classList.toggle('big', !pic.includes('hearts'));
     node.hidden = false;
     Sound.magic();
     Telegram_.haptic('success');
-    animate($$('.icon', node)[visit], [{ transform: 'scale(0)' }, { transform: 'scale(1.7) rotate(-12deg)', offset: .6 }, { transform: 'none' }], { duration: 600 });
+    animate($$('.icon', node)[star], [{ transform: 'scale(0)' }, { transform: 'scale(1.7) rotate(-12deg)', offset: .6 }, { transform: 'none' }], { duration: 600 });
     clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => { node.hidden = true; }, 2600);
   },
+  /* ---------- «Подарок от Бао» ---------- */
+  prizeText: ({ coins, gifts = [], chest }) => chest ? 'Большой сундук' : coins ? `+${coins} монет` : BOOSTERS.find(b => b.id === gifts[0]).title,
+  prizeIcon: ({ coins, gifts, chest }) => chest ? icon('chest') : coins ? icon('coin') : img(ASSETS.boosters[gifts[0]], 'icon'),
+  daily() {
+    const today = Daily.day;
+    const cells = DAILY_GIFTS.map((p, i) => `<li class="${i < today ? 'past' : i === today ? 'today' : ''} ${p.chest ? 'chest' : ''}" ${i === today ? 'aria-current="true"' : ''}>
+      <small>День ${i + 1}</small>${i < today ? icon('check') : this.prizeIcon(p)}<b>${p.chest ? `+${p.coins} и\u00a0бустеры` : p.coins ? '+' + p.coins : this.prizeText(p)}</b></li>`).join('');
+    return new Promise(resolve => {
+      Modal.open(`<h2>Подарок от Бао</h2>
+        <div class="hero glow">${img(ASSETS.characters.bao.happy, '', 'Бао с подарком')}</div>
+        <ul class="days">${cells}</ul>
+        <button class="btn play" data-act="take">Забрать</button>`, {
+        take: () => {
+          const prize = Daily.claim();                 // null, если на этом дне подарок уже взят
+          Modal.close();
+          if (prize) {
+            this.renderHud();
+            this.pop(this.prizeIcon(prize), prize.chest ? '+300 монет и\u00a0три бустера!' : this.prizeText(prize) + (prize.coins ? '' : ' ×1'), `Завтра: ${this.prizeText(DAILY_GIFTS[Daily.day]).toLowerCase()}`);
+            if (prize.chest) Fx.confetti();
+          }
+          resolve();
+        },
+      }, { dismissable: false, kind: 'daily' });
+      Sound.magic();
+    });
+  },
+  /* ---------- «Жар печи» ---------- */
+  openStreak() {
+    const n = Streak.count, names = { wind_arrow: 'Бамбуковый ветер', steamer_bomb: 'Паровой заряд', rainbow_lotus: 'Радужный лотос' };
+    Modal.open(`<h2>Жар печи: ${n}</h2>
+      <p>Побеждай подряд, и печь подарит особые фишки на\u00a0старте уровня.</p>
+      <ul class="heat">${STREAK_GIFTS.map((id, i) => `<li class="${i < n ? 'on' : ''}">${img(ASSETS.specials[id])}<span><b>${names[id]}</b><small>${i < n ? 'Ждёт на\u00a0поле' : `Побед подряд: ${i + 1}`}</small></span>${i < n ? icon('check') : ''}</li>`).join('')}</ul>
+      <p>Поражение гасит печь.</p>
+      <button class="btn play" data-act="close">Понятно</button>`);
+  },
+
   /* Дружба до конца: окно с сердечками и рецептом */
   showEntry(order) {
     const { guest, visit } = order, hearts = visit + 1, total = guest.visits.length;
