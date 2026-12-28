@@ -10,7 +10,7 @@ const Bakery = {
     // Ночью свет идёт из двери пагоды, поэтому тени расходятся от неё в стороны
     const lit = o => `;--away:${((o.x + o.width / 2 - SCENE.width / 2) / 4.2).toFixed(0)}%`;
     const slot = o => `<div class="slot" data-id="${o.id}" style="${place(o)}${lit(o)}" aria-hidden="true">${
-      o.id === 'lanterns' ? `<div class="object">${BakeryFx.lampsHtml()}</div>` : img(ASSETS.meta[o.id], 'object')}</div>`;
+      o.id === 'lanterns' ? `<div class="object">${BakeryFx.lampsHtml()}</div>` : ''}</div>`;
 
     $('#stage').innerHTML = `<div class="layer sky" aria-hidden="true"><canvas></canvas></div>
       <canvas id="fx-back" aria-hidden="true"></canvas>
@@ -19,7 +19,7 @@ const Bakery = {
         SCENE_CHARACTERS.map(c => `<button class="actor" data-who="${c.id}" style="${place(c)}${lit(c)}" aria-label="${Dialogue.NAMES[c.id] || 'Гость'}"></button>`).join('')}</div>
       <canvas id="fx-light" aria-hidden="true"></canvas><canvas id="fx-canvas" aria-hidden="true"></canvas>`;
     BakeryFx.init();
-    BakeryFx.hangLamps();
+    BakeryFx.lamps = BakeryFx.hangLamps();
     this.dress();
 
     $('#stage').addEventListener('click', e => {
@@ -31,6 +31,26 @@ const Bakery = {
     $('#btn-play').addEventListener('click', () => this.cook());
     $('#btn-book').addEventListener('click', () => { Sound.tap(); this.openBook(); });
     $('#btn-settings').addEventListener('click', () => { Sound.tap(); this.openSettings(); });
+  },
+
+  /* Без чего нельзя поднимать занавес: сцена и только те позы, что видны первыми */
+  firstArt() {
+    const { characters: { bao, yue }, guests, meta, scene, tiles } = ASSETS, { serving, notice, served } = Save.data, order = this.order(), guest = guests[order.guest.id];
+    return [scene.sky, scene.pagoda, scene.cloud, ...Object.values(meta), bao.happy, served >= ORDERS.length ? yue.happy : yue.smug, guest.calm, ...order.icon.map(t => tiles[t]),
+      ...(notice ? [yue.happy] : Save.data.seenDialogues.includes('welcome') ? [] : [bao.sad]), ...(serving ? [bao.excited, guest.happy] : [])];
+  },
+  /* Чем заняться сети после показа пекарни: ближайшие реплики → поле текущего уровня → всё остальное */
+  laterArt() {
+    const every = node => typeof node === 'string' ? [] : node.src ? [node] : Object.values(node).flatMap(every), order = this.order();
+    const said = [...(Save.data.seenDialogues.includes('welcome') ? [] : DIALOGUES.welcome), ...order.greet, ...order.story].map(l => Dialogue.portrait(l.who, l.mood));
+    return [...said, ...Match.levelArt(), ...every(ASSETS)];
+  },
+  /* Сцена без гостя: её видно, пока растворяется экран загрузки */
+  curtain() {
+    this.actor('guest').hidden = true;
+    $('#order').hidden = true;
+    this.render();
+    BakeryFx.start();
   },
 
   leave() {
@@ -90,20 +110,55 @@ const Bakery = {
     $('#btn-book').classList.toggle('done', done);
     $('#book-progress').innerHTML = done ? 'Глава 1 пройдена!' : `${icon('heart')}${hearts} из ${ORDERS.length}`;
   },
-  setGuest(mood) { this.paintActor('guest', ASSETS.guests[this.order().guest.id][mood]); },
-  setMood(who, mood) { this.paintActor(who, ASSETS.characters[who][mood]); },
-  paintActor(who, art) {
-    this.actor(who).innerHTML = `<span class="body">${img(art)}${who === 'bao' ? img(ASSETS.shop.bow, 'bow') : ''}</span>${img(ASSETS.scene.perch, 'perch')}`;
+  setGuest(mood) { this.paintActor('guest', ASSETS.guests[this.order().guest.id], mood); },
+  setMood(who, mood) { this.paintActor(who, ASSETS.characters[who], mood); },
+  paintActor(who, poses, mood) {
+    const node = this.actor(who), mark = node.mark = {};
+    showPose(poses, poses[mood], art => {
+      node.innerHTML = `<span class="body">${img(art)}${who === 'bao' ? img(ASSETS.shop.bow, 'bow') : ''}</span>${img(ASSETS.scene.perch, 'perch')}`;
+      this.dusk(node);
+    }, () => node.mark !== mark);
+  },
+  paintSlots() {
+    for (const o of SCENE_OBJECTS) if (o.id !== 'lanterns') {
+      const node = $(`.slot[data-id=${o.id}]`);
+      node.innerHTML = img(ASSETS.meta[o.id], 'object');
+      this.dusk(node, o.id === 'stove' ? '#dad6d2' : undefined);
+    }
+  },
+  /* Ночью спрайты затемняются один раз на холсте, а не CSS-фильтром в каждом кадре */
+  dusk(node, tone = '#9d9ba8') {
+    if (!$('#app').classList.contains('has-night')) return;
+    for (const pic of $$('img', node)) {
+      const paint = () => {
+        const w = pic.naturalWidth || 200, h = pic.naturalHeight || 200, k = Math.min(1, 384 / w), c = Tex.canvas(w * k, h * k), ctx = c.getContext('2d');
+        c.className = pic.className;
+        ctx.drawImage(pic, 0, 0, c.width, c.height);
+        ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = pic.classList.contains('perch') ? '#7f78c4' : tone; ctx.fillRect(0, 0, c.width, c.height);
+        ctx.globalCompositeOperation = 'destination-in'; ctx.drawImage(pic, 0, 0, c.width, c.height);
+        pic.replaceWith(c);
+      };
+      if (pic.complete && pic.naturalWidth) paint(); else pic.addEventListener('load', () => pic.isConnected && paint());
+    }
   },
 
-  cook() {
+  async cook() {
     Sound.tap();
-    App.show('match');
+    const need = Match.levelArt();
+    if (need.every(ref => Loader.settled(ref))) return App.show('match');
+    const mine = this.visit;                           // поле ещё грузится: короткий экран загрузки вместо пустых клеток
+    await Splash.hold(need, 'Раскладываем фишки…');
+    if (mine === this.visit) App.show('match');
+    Splash.hide();
   },
 
   /* ---------- Гость приходит и уходит ---------- */
   async arrive(here) {
     const order = this.order(), node = this.actor('guest');
+    await Promise.race([Loader.load(ASSETS.guests[order.guest.id].calm), wait(6000)]);   // без портрета гость не выходит, но и не ждём вечно
+    if (!here()) return;
+    const face = Loader.entry(ASSETS.guests[order.guest.id].calm);
+    if (face.state === 'wait') Loader.fail(face);
     this.render();
     node.hidden = false;
     await animate(node, [
@@ -302,6 +357,8 @@ const Bakery = {
   dress() {
     for (const { id } of SHOP) $('#app').classList.toggle('has-' + id, Save.data.worn.includes(id));
     BakeryFx.relight();
+    this.paintSlots();
+    if (App.current === 'bakery') this.render();
   },
 
   openSettings() {

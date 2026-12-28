@@ -66,29 +66,40 @@ const BakeryFx = {
     this.pool.clear();
     this.layout(true);
   },
+  /* Дождаться, пока сцена запечена целиком: вместе с фонариками */
+  async whenBaked() {
+    let job;
+    do { job = this.baking; await job; } while (job !== this.baking);
+    await this.lamps;
+  },
+  /* Фон догрузился уже после старта */
+  rebake() {
+    if (this.sized) this.baking = this.bake();
+  },
 
   /* ---------- Размеры и запекание неподвижных слоёв ---------- */
   layout(force) {
     const W = this.wrap.clientWidth, H = this.wrap.clientHeight, w = this.stage.offsetWidth, h = this.stage.offsetHeight;
     if (!W || !H || !w) return;
-    const key = [W, H, w, h, Quality.dpr, Quality.high, this.night].join();
+    const key = [W, H, w, h, this.night].join();
     if (key === this.baked && !force) return;
-    const same = key === this.baked;
+    const same = key === this.baked;                                  // сменилось только качество: фон не перерисовываем
     this.baked = key;
+    this.sized = true;
     const left = (W - w) / 2, top = this.stage.offsetTop;
     Object.assign(this, { W, H, w, h, left, top, k: w / SCENE.width });
-    this.res = [Quality.dpr * .75, Quality.high ? .6 : .4, Quality.dpr];
+    this.res = [Math.min(Quality.dpr * .75, Quality.mobile ? .8 : 2), Quality.high && !Quality.mobile ? .6 : .4, Quality.dpr];
     [this.back, this.light, this.front].forEach((c, i) => {
       c.style.cssText = `left:${-left}px;top:${-top}px;width:${W}px;height:${H}px`;
       c.width = Math.round(W * this.res[i]); c.height = Math.round(H * this.res[i]);
     });
-    if (!same) this.bake();
+    if (!same) this.baking = this.bake();
   },
   async bake() {
     const key = this.baked;
     const [sky, pagoda, cloud] = await Promise.all([ASSETS.scene.sky, ASSETS.scene.pagoda, ASSETS.scene.cloud].map(pictureReady));
     if (key !== this.baked) return;
-    const W = Math.min(1080, Math.round(this.w * Quality.dpr)), z = W / 1080, H = Math.round(1920 * z), { night } = this;
+    const W = Math.min(1080, Math.round(this.w * Quality.still)), z = W / 1080, H = Math.round(1920 * z), { night } = this;
     const veil = (ctx, stops, to = 1920) => {
       const g = ctx.createLinearGradient(0, 0, 0, to);
       stops.forEach(([at, c]) => g.addColorStop(at, c));
@@ -233,8 +244,11 @@ const BakeryFx = {
       node.style.transform = `rotate(${a.toFixed(2)}deg)`;
     });
     this.emit(dt, gust, calm);
-    this.drawBack(dt, now);
-    this.drawLight(now);
+    // На телефоне небо и свет обновляются через кадр по очереди: они медленные, глаз разницы не видит
+    this.lag = (this.lag || 0) + dt;
+    this.odd = !this.odd;
+    if (!Quality.mobile || this.odd) { this.drawBack(this.lag, now); this.lag = 0; }
+    if (!Quality.mobile || !this.odd) this.drawLight(now);
     this.drawFront(dt, now);
   },
 
@@ -259,7 +273,7 @@ const BakeryFx = {
     const ctx = this.wipe(0), res = this.res[0];
     if (this.night) {
       this.view(this.DEPTH.sky, res);
-      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalCompositeOperation = Quality.blend;
       const tex = Tex.star('190,205,255'), n = Quality.count(this.stars.length);
       for (let i = 0; i < n; i++) {
         const s = this.stars[i];
@@ -289,8 +303,8 @@ const BakeryFx = {
   /* Свет: всё складывается, холст низкого разрешения, потому что свечение мягкое */
   drawLight(now) {
     const ctx = this.wipe(1), res = this.res[1], { night } = this;
-    ctx.globalCompositeOperation = 'lighter';
-    if (night) { ctx.fillStyle = '#141f6e'; ctx.globalAlpha = .2; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height); }   // лунный свет красит тени в синий
+    ctx.globalCompositeOperation = Quality.blend;
+    if (night && Quality.high && !Quality.mobile) { ctx.fillStyle = '#141f6e'; ctx.globalAlpha = .2; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height); }   // лунный свет красит тени в синий
     const flick = .82 + Math.sin(now * 9.1) * .05 + Math.sin(now * 14.7 + 1) * .05 + Math.sin(now * 3.3) * .07 + this.flare * .4;
     this.flare *= .95;
     this.view(this.DEPTH.pagoda, res);
@@ -387,7 +401,7 @@ const BakeryFx = {
   drawFront(dt, now) {
     const ctx = this.wipe(2), res = this.res[2], { night, wind } = this, items = this.pool.items, D = this.DEPTH, SUN = this.SUN;
     for (let pass = 0; pass < 2; pass++) {                             // 0 — обычные, 1 — светящиеся
-      ctx.globalCompositeOperation = pass ? 'lighter' : 'source-over';
+      ctx.globalCompositeOperation = pass ? Quality.blend : 'source-over';
       this.view(D.terrace, res);
       for (const p of items) {
         if (!p.live) continue;

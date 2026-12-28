@@ -35,9 +35,10 @@ const BoardSkin = {
     if (!inner || this.size === inner && frame.firstChild.dataset.done) return;
     this.size = inner;
     const jade = $('#app').classList.contains('has-frame'), C = this.LACQUER[jade ? 'jade' : 'red'];
-    const { n, cells, BAND } = this, u = inner / n * Quality.dpr, N = Math.round((n + BAND * 2) * u);
+    const { n, cells, BAND } = this, u = inner / n * Quality.still, N = Math.round((n + BAND * 2) * u);
     const [skin, glint] = frame.children;
-    for (const c of [skin, glint]) { c.width = c.height = N; c.style.cssText = `inset:${-BAND / n * 100}%;width:${(n + BAND * 2) / n * 100}%;height:${(n + BAND * 2) / n * 100}%`; }
+    const G = Math.round(N / 2);                                     // блик мягкий, ему хватает половины точек
+    for (const c of [skin, glint]) { c.width = c.height = c === skin ? N : G; c.style.cssText = `inset:${-BAND / n * 100}%;width:${(n + BAND * 2) / n * 100}%;height:${(n + BAND * 2) / n * 100}%`; }
     skin.dataset.done = '1';
     const has = new Set(cells.map(p => p.r + '-' + p.c)), at = (r, c) => has.has(r + '-' + c);
     const body = new Path2D(), rim = [];
@@ -95,9 +96,9 @@ const BoardSkin = {
       ctx.restore();
     }
     // Маска для бегущего блика: только лаковая полоса
-    this.mask = Tex.canvas(N);
+    this.mask = Tex.canvas(G);
     const m = this.mask.getContext('2d');
-    m.scale(u, u); m.translate(BAND, BAND); m.lineJoin = m.lineCap = 'round';
+    m.scale(u * G / N, u * G / N); m.translate(BAND, BAND); m.lineJoin = m.lineCap = 'round';
     m.lineWidth = .5; m.strokeStyle = '#000'; m.stroke(line);
     m.globalCompositeOperation = 'destination-out'; m.fill(body);
     this.glint = glint; this.glintCtx = glint.getContext('2d');
@@ -128,10 +129,12 @@ const BoardSkin = {
   tick(dt, now) {
     if (!this.running) return false;
     const c = this.live;
-    if (c) {
+    this.lag = (this.lag || 0) + dt;
+    this.odd = !this.odd;
+    if (c && (!Quality.mobile || this.odd)) {                         // фон на телефоне обновляется через кадр
       const ctx = c.getContext('2d'), W = c.width, H = c.height, calm = calmMotion.matches;
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.clearRect(0, 0, W, H);
-      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalCompositeOperation = Quality.blend;
       for (let i = 0; i < Quality.count(4); i++) {
         ctx.globalAlpha = (.24 + .16 * Math.sin(now * (.3 + i * .11) + i * 2)) * (this.night ? .4 : 1);
         stamp(ctx, Tex.ray(), 1, 0, 0, W * (.1 + i * .3), H * .42, W * .3, H * 1.25, -.42 - i * .05 + Math.sin(now * .1 + i) * .03);
@@ -139,12 +142,13 @@ const BoardSkin = {
       const tex = Tex.glow(this.night ? '190,255,120' : '255,210,120'), n = Quality.count(this.motes.length);
       for (let i = 0; i < n; i++) {
         const m = this.motes[i];
-        if (!calm) m.y -= m.v * dt;
+        if (!calm) m.y -= m.v * this.lag;
         if (m.y < -.08) m.y = 1.08;
         ctx.globalAlpha = .28 + .3 * Math.sin(now * .9 + m.p);
         if (ctx.globalAlpha < .02) continue;
         stamp(ctx, tex, 1, 0, 0, (m.x + Math.sin(now * .25 + m.p) * .05) * W, m.y * H, m.s * .6, m.s * .6);
       }
+      this.lag = 0;
     }
     // Зеркальный блик пробегает по рамке раз в несколько секунд
     if (!this.mask || calmMotion.matches) return;

@@ -6,17 +6,23 @@
  *   — один requestAnimationFrame на всю игру; он стоит, когда вкладка скрыта или рисовать нечего;
  *   — частицы не создаются в кадре: объекты лежат в пуле и используются повторно;
  *   — свечение не считается через shadowBlur: это маленькая готовая картинка, нарисованная один раз;
- *   — плотность холста ограничена (dpr не выше 2).
+ *   — плотность холста ограничена: на телефоне 1.5, на компьютере 2, в «обычном» качестве 1;
+ *   — шаг времени не больше 0.05 с: после заминки частицы не прыгают.
  * ==========================================================================*/
 
-/* ---------- Качество: «авто» само упрощает эффекты, если кадров меньше 45 в секунду ---------- */
+/* ---------- Качество: «авто» само упрощает эффекты, если кадров меньше 45 в секунду или подряд идут долгие кадры ---------- */
 const Quality = {
   LABELS: { auto: 'авто', high: 'высокое', normal: 'обычное' },
   auto: (navigator.deviceMemory || 8) <= 2 || (navigator.hardwareConcurrency || 8) <= 2 ? 'normal' : 'high',
   listeners: [],
+  mobile: matchMedia('(pointer: coarse)').matches,
   get choice() { return Save.data.quality; },
   get high() { return (this.choice === 'auto' ? this.auto : this.choice) === 'high'; },
-  get dpr() { return Math.min(window.devicePixelRatio || 1, this.high ? 2 : 1); },
+  /* Плотность живых холстов. Неподвижные картинки (пагода, рамка поля) рисуются один раз и остаются чёткими: still */
+  get dpr() { return Math.min(window.devicePixelRatio || 1, !this.high ? 1 : this.mobile ? 1.5 : 2); },
+  get still() { return Math.min(window.devicePixelRatio || 1, 2); },
+  /* Сложение света красивее, но дороже: в «обычном» качестве рисуем обычным наложением */
+  get blend() { return this.high ? 'lighter' : 'source-over'; },
   /* Сколько частиц из n показывать */
   count(n) { return this.high ? n : Math.ceil(n / 2); },
   next() {
@@ -26,6 +32,7 @@ const Quality = {
   },
   apply() {
     $('#app').classList.toggle('fx-normal', !this.high);
+    $('#app').classList.toggle('fx-mobile', this.mobile);
     this.listeners.forEach(fn => fn());
   },
   lower() {
@@ -37,7 +44,7 @@ const Quality = {
 
 /* ---------- Единый цикл кадров ---------- */
 const Loop = {
-  clients: new Set(), id: 0, last: 0, fps: 60, frames: 0, since: 0, slow: 0,
+  clients: new Set(), id: 0, last: 0, fps: 60, frames: 0, since: 0, slow: 0, heavy: 0, woke: 0,
   /* client: { tick(dt, now) } — секунды. tick вернул false → клиент закончил и сам отписан */
   add(client) {
     this.clients.add(client);
@@ -46,14 +53,16 @@ const Loop = {
   remove(client) { this.clients.delete(client); },
   wake() {
     if (this.id || !this.clients.size || document.hidden) return;
-    this.last = this.since = performance.now();
-    this.frames = 0;
+    this.last = this.since = this.woke = performance.now();            // после паузы время начинается заново
+    this.frames = this.heavy = 0;
     this.id = requestAnimationFrame(t => this.step(t));
   },
   stop() { cancelAnimationFrame(this.id); this.id = 0; },
   step(now) {                            // id не обнуляем до конца кадра, иначе add() из клиента запустит второй цикл
-    const dt = Math.min(Math.max(now - this.last, 0), 100) / 1000;
+    const raw = Math.max(now - this.last, 0), dt = Math.min(raw / 1000, .05);
     this.last = now;
+    this.heavy = raw > 24 ? this.heavy + 1 : 0;
+    if (this.heavy >= 8 && now - this.woke > 2500) { this.heavy = 0; Quality.lower(); }   // 8 долгих кадров подряд — это уже фриз
     for (const client of this.clients) {
       try { if (client.tick(dt, now / 1000) === false) this.clients.delete(client); }
       catch (e) { console.error(e); }                                  // сбой одного эффекта не останавливает игру
@@ -255,30 +264,6 @@ const Tex = {
     });
   },
 };
-
-/* Готовая картинка из ASSETS для drawImage. Пока файл не загрузился, вернёт null */
-const pictures = new Map();
-function picture(ref) {
-  const url = spriteUrl(ref);
-  let image = pictures.get(url);
-  if (!image) {
-    image = new Image();
-    image.onerror = () => { if (ref.src) broken.add(ref.src); };
-    image.src = url;
-    pictures.set(url, image);
-  }
-  return image.complete && image.naturalWidth ? image : null;
-}
-/* Дождаться картинки (или её заглушки) */
-function pictureReady(ref) {
-  const now = picture(ref);
-  if (now) return Promise.resolve(now);
-  const image = pictures.get(spriteUrl(ref));
-  return new Promise(resolve => {
-    image.addEventListener('load', () => resolve(image), { once: true });
-    image.addEventListener('error', () => ref.fallback && spriteUrl(ref) !== image.src ? pictureReady(ref.fallback).then(resolve) : resolve(null), { once: true });
-  });
-}
 
 /* Рисует текстуру по центру (x, y) с поворотом. Экономит save/restore: матрица ставится сразу.
  * s, ox, oy — масштаб и сдвиг слоя; fx — сжатие по X (псевдо-3D вращение) */

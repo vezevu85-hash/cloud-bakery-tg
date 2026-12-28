@@ -25,6 +25,13 @@ const Fx = {
     Quality.listeners.push(() => this.resize());
     this.resize();
   },
+  /* Нарисовать текстуры заранее, по одной за раз: первый взрыв не должен ждать кисть */
+  async warm() {
+    const jobs = [() => Tex.ring(), () => Tex.blade(), () => Tex.petal(0), ...['255,255,255', '255,232,200', '255,238,214'].flatMap(c => [0, 1, 2].map(i => () => Tex.smoke(i, c))),
+      ...['255,214,130', '255,250,225', '255,120,40', '255,205,90', '190,255,245', '255,235,255'].map(c => () => Tex.glow(c)),
+      ...Object.values(TILE_FX).flatMap(t => t.colors.map(c => () => t.shape === 'spark' ? Tex.star(c) : Tex.ember(c))), ...GOLD.flatMap(c => [() => Tex.star(c), () => Tex.ember(c)])];
+    for (const job of jobs) { job(); await wait(20); }
+  },
   resize() {
     const { clientWidth: w, clientHeight: h } = $('#app');
     this.res = Quality.dpr;
@@ -60,7 +67,7 @@ const Fx = {
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     let busy = false;
     for (let pass = 0; pass < 2; pass++) {
-      ctx.globalCompositeOperation = pass ? 'lighter' : 'source-over';
+      ctx.globalCompositeOperation = pass ? Quality.blend : 'source-over';
       for (const p of pool.items) {
         if (!p.live || p.add !== !!pass) continue;
         busy = true;
@@ -84,7 +91,7 @@ const Fx = {
       a.t += dt;
       if (a.t < 0) continue;
       ctx.setTransform(res, 0, 0, res, 0, 0);
-      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = Quality.blend;
       a.draw(ctx, Math.min(a.t / a.life, 1), dt);
     }
     for (let i = actors.length - 1; i >= 0; i--) if (actors[i].t >= actors[i].life) { const [a] = actors.splice(i, 1); a.done?.(); }

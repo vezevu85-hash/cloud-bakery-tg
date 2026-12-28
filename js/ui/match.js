@@ -32,6 +32,13 @@ const Match = {
   leave() { this.session++; this.locked = true; this.clearHint(); this.disarm(); },
   hide() { BoardSkin.stop(); },
 
+  /* Картинки, без которых поле текущего заказа будет пустым */
+  levelArt() {
+    const level = getLevel(getOrder(Save.data.served).index, Save.data.level), { blockers: b, items } = ASSETS;
+    return [ASSETS.scene.match, ...Object.values(ASSETS.tiles), ASSETS.characters.yue.smug, ...(level.glaze ? [b.glaze] : []), ...(level.steamer_box ? [b.steamer, b.steamerCracked] : []),
+      ...(level.drop ? [items[level.drop.item]] : []), ...Object.values(ASSETS.specials), ...Object.values(ASSETS.boosters)];
+  },
+
   setup(level) {
     this.leave();
     this.level = level;

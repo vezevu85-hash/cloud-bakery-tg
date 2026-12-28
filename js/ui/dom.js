@@ -15,8 +15,9 @@ function el(tag, className = '', html = '') {
 /* Ссылка из ASSETS → адрес. 'svg:имя' превращается в data URI (с кешем), остальное — путь к файлу */
 const spriteCache = new Map();
 const broken = new Set();                       // файлы, которые не загрузились: сразу берём заглушку
+const moved = new Map();                        // файлы, которые загрузились со второй попытки: их новый адрес
 function spriteUrl(ref) {
-  if (typeof ref === 'object') return broken.has(ref.src) ? spriteUrl(ref.fallback) : ref.src;
+  if (typeof ref === 'object') return broken.has(ref.src) ? spriteUrl(ref.fallback) : moved.get(ref.src) || ref.src;
   if (ref.startsWith('tex:') && !spriteCache.has(ref)) spriteCache.set(ref, (ref === 'tex:puff' ? Tex.puff() : Tex.flour(Number(ref.slice(-1)))).toDataURL());
   if (!ref.startsWith('svg:') && !ref.startsWith('tex:')) return ref;
   if (!spriteCache.has(ref)) {
@@ -25,7 +26,7 @@ function spriteUrl(ref) {
   return spriteCache.get(ref);
 }
 const img = (ref, className = '', alt = '') =>
-  `<img src="${spriteUrl(ref)}" ${ref.fallback ? `data-src="${ref.src}" data-fallback="${ref.fallback}"` : ''} class="${className}" alt="${alt}" draggable="false">`;
+  `<img src="${spriteUrl(ref)}" ${ref.fallback ? `data-src="${ref.src}" data-fallback="${ref.fallback}"` : ''} class="${className}" alt="${alt}" decoding="sync" draggable="false">`;
 
 /* Блюдо: ингредиенты заказа на тарелке */
 const dishHtml = tiles => `<span class="dish n${tiles.length}" aria-hidden="true">${img(ASSETS.ui.plate, 'plate')}<span class="food">${
@@ -43,13 +44,6 @@ document.addEventListener('error', e => {
   e.target.src = spriteUrl(fallback);
 }, true);
 
-/* Загрузить арт заранее, чтобы картинки не «проявлялись» посреди игры.
- * Сначала браузер берёт то, что видно на террасе, остальное догружается следом */
-function preload(node = ASSETS) {
-  if (typeof node === 'string') return;
-  if (!node.src) return Object.values(node).forEach(preload);
-  picture(node);
-}
 const icon = name => img(ASSETS.ui[name], 'icon');
 
 /* Web Animations с безопасным ожиданием: отмена анимации не роняет игровой цикл */

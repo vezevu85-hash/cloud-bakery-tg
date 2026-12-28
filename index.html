@@ -6,11 +6,62 @@
 <meta name="claude:search" content="Мобильная казуальная игра «три в ряд» про уютную пекарню на облаке, где готовят на заказ и слушают истории гостей. Игрок меняет местами фишки, собирает булочки, чайники, мандарины, фонарики и лотосы, сдувает муку, ломает глазурь и пароварки, спускает письма, создаёт взрывные особые фишки, пользуется бустерами, подаёт блюда гостям, растит дружбу и заполняет Книгу гостей. Рисованный мультяшный стиль: панда-пекарь, лунный кролик, журавль-почтальон Кай, дракончик Дин и лиса-кицунэ Ая. Cloud Bakery, match-3 puzzle game, cozy tavern, guest stories.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#5bb5ea">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Balsamiq+Sans:wght@400;700&display=swap">
-<link rel="stylesheet" href="css/style.css">
+<link rel="preload" as="image" href="assets/bg/pagoda.webp" fetchpriority="high">
+<link rel="preload" as="image" href="assets/bg/sky.webp" fetchpriority="high">
+<!-- Экран загрузки целиком внутри страницы: виден раньше любых файлов -->
+<style>
+body { margin: 0; }
+#splash { position: fixed; inset: 0; z-index: 99; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center; color: #5a2a22; background: radial-gradient(90% 60% at 50% 42%, #fff6e2, #ffe0b0 55%, #f3b777); font: 700 16px/1.35 'Balsamiq Sans', 'Trebuchet MS', system-ui, sans-serif; transition: opacity .45s ease; user-select: none; -webkit-user-select: none; }
+#splash[hidden] { display: none; }
+#splash.gone { opacity: 0; pointer-events: none; }
+#splash svg { width: min(46vw, 190px); height: auto; overflow: visible; }
+#splash h1 { margin: 0; font-size: 30px; line-height: 1.1; }
+#splash .lid { animation: sp-lid 1.5s ease-in-out infinite; transform-origin: 32px 74px; }
+#splash .st { animation: sp-steam 2.4s ease-out infinite; opacity: 0; } #splash .st:nth-child(2) { animation-delay: .8s; } #splash .st:nth-child(3) { animation-delay: 1.6s; }
+#splash .bar { width: min(70vw, 260px); height: 18px; box-sizing: border-box; padding: 3px; border: 3px solid #6b3a31; border-radius: 12px; background: #7a2a26; overflow: hidden; }
+#splash .bar i { display: block; height: 100%; border-radius: 6px; background: linear-gradient(#ffe89a, #ffc93c 50%, #ee9f1e); transform: scaleX(.03); transform-origin: 0 50%; transition: transform .35s ease-out; }
+#splash .note { margin: 0; min-height: 22px; color: inherit; font-size: 16px; }
+#splash .help { display: none; margin: 0; font-weight: 400; max-width: 270px; }
+#splash.slow .help, #splash.dead .help { display: block; }
+#splash .ask { display: none; gap: 10px; } #splash.slow .ask, #splash.dead .ask { display: flex; } #splash.dead .anyway { display: none; }
+#splash button { min-height: 46px; padding: 6px 20px; font: inherit; color: #5a2a22; border: 3px solid #6b3a31; border-radius: 18px; background: #fff6e4; } #splash .retry { color: #fff; background: #26806a; }
+@keyframes sp-lid { 0%, 60%, 100% { transform: none; } 75% { transform: translateY(-7px) rotate(-7deg); } 88% { transform: translateY(1px) rotate(1deg); } }
+@keyframes sp-steam { 0% { transform: translateY(8px) scale(.6); opacity: 0; } 30% { opacity: .85; } 100% { transform: translateY(-34px) scale(1.25); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #splash .lid, #splash .st { animation: none; } }
+</style>
+<script>
+// Стили и скрипты тоже могут не доехать: тогда экран загрузки предлагает повторить
+window.cssReady = new Promise(function (done) { window.cssDone = done; });
+window.bootTrouble = function () { if (!window.booted) document.getElementById('splash').classList.add('dead'); };
+addEventListener('error', function (e) {
+  var t = e.target;
+  if (t && (t.tagName === 'SCRIPT' && !/telegram\.org/.test(t.src) || t.id === 'css')) bootTrouble();
+}, true);
+setTimeout(function () { bootTrouble(); }, 15000);
+</script>
+<link id="css" rel="stylesheet" href="css/style.css" media="print" onload="this.media='all'; cssDone()">
 </head>
 <body>
+<div id="splash" role="status">
+  <svg viewBox="0 0 160 150" aria-hidden="true">
+    <g fill="#fff"><path class="st" d="M50 40q-12-12 0-22t2-16q14 10 4 20t2 18z"/><path class="st" d="M80 34q-12-12 0-22t2-16q14 10 4 20t2 18z"/><path class="st" d="M108 40q-12-12 0-22t2-16q14 10 4 20t2 18z"/></g>
+    <g stroke="#6b3a31" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M38 88c0-30 18-44 42-44s42 14 42 44z" fill="#fffaf0"/>
+      <path d="M80 44c-3 7-9 11-15 13M80 44c3 7 9 11 15 13M80 44v13" fill="none" stroke-width="3" stroke="#d9b48f"/>
+      <path d="M60 74q5-6 10 0M90 74q5-6 10 0M75 79q5 5 10 0" fill="none" stroke-width="3.4"/>
+      <path d="M20 86h120v40q0 14-14 14H34q-14 0-14-14z" fill="#e0a55a"/>
+      <path d="M20 104h120M20 122h120" stroke="#a9692e" stroke-width="3"/>
+      <path d="M50 88v50M80 88v50M110 88v50" stroke="#a9692e" stroke-width="2"/>
+      <g class="lid"><path d="M12 86q0-10 10-10h22q-6 5-6 12H16q-4 0-4-2zM148 86q0-10-10-10h-22q6 5 6 12h22q4 0 4-2z" fill="#f0bf78"/></g>
+    </g>
+    <circle cx="56" cy="82" r="4" fill="#ffb3a7"/><circle cx="104" cy="82" r="4" fill="#ffb3a7"/>
+  </svg>
+  <h1>Небесная пекарня</h1>
+  <div class="bar"><i></i></div>
+  <p class="note">Летим к облакам…</p>
+  <p class="help">Интернет сейчас медленный. Можно подождать ещё немного или повторить.</p>
+  <div class="ask"><button class="retry" onclick="location.reload()">Повторить</button><button class="anyway">Играть так</button></div>
+</div>
 <div id="app">
   <div id="scenery" aria-hidden="true" hidden><canvas></canvas><canvas></canvas></div>
 
@@ -67,6 +118,7 @@
 <script src="js/core/storage.js"></script>
 <script src="js/core/board.js"></script>
 <script src="js/ui/dom.js"></script>
+<script src="js/core/loader.js"></script>
 <script src="js/fx/engine.js"></script>
 <script src="js/fx/bakery-fx.js"></script>
 <script src="js/fx/board-skin.js"></script>
