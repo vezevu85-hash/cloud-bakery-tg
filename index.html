@@ -39,7 +39,7 @@ addEventListener('error', function (e) {
 }, true);
 setTimeout(function () { bootTrouble(); }, 15000);
 </script>
-<link id="css" rel="stylesheet" href="css/style.css?v=5.4" media="print" onload="this.media='all'; cssDone()">
+<link id="css" rel="stylesheet" href="css/style.css?v=5.5" media="print" onload="this.media='all'; cssDone()">
 </head>
 <body>
 <div id="splash" role="status">
@@ -72,6 +72,7 @@ setTimeout(function () { bootTrouble(); }, 15000);
       <div id="stage"></div>
       <button id="order" hidden></button>
     </div>
+    <div id="toast" role="status" hidden></div>
     <header class="hud">
       <div class="stat" id="stat-hearts" aria-label="Сердечки дружбы"></div>
       <div class="stat" id="stat-coins" aria-label="Монеты"></div>
@@ -96,7 +97,7 @@ setTimeout(function () { bootTrouble(); }, 15000);
     </section>
     <div class="board-wrap"><div id="board"></div></div>
     <div id="helper"><div class="who"></div><p aria-live="polite"></p></div>
-    <footer class="tray"><div class="tray-top"><span>Бустеры</span><div id="purse" aria-label="Монеты"></div></div><div id="boosters"></div></footer>
+    <footer class="tray"><div class="tray-top"><span>Бустеры</span><div id="purse" aria-label="Монеты"></div></div><div id="boosters"></div><button class="btn" id="btn-skip" hidden>Пропустить салют</button></footer>
   </main>
 
   <div id="modal" hidden></div>
@@ -110,25 +111,25 @@ setTimeout(function () { bootTrouble(); }, 15000);
 </div>
 
 <!-- Обычные скрипты (не ES-модули), чтобы игра открывалась двойным кликом по index.html -->
-<script src="js/config/placeholders.js?v=5.4"></script>
-<script src="js/config/assets.js?v=5.4"></script>
-<script src="js/config/levels.js?v=5.4"></script>
-<script src="js/config/guests.js?v=5.4"></script>
-<script src="js/config/meta.js?v=5.4"></script>
-<script src="js/config/dialogues.js?v=5.4"></script>
-<script src="js/config/shop.js?v=5.4"></script>
-<script src="js/core/storage.js?v=5.4"></script>
-<script src="js/core/board.js?v=5.4"></script>
-<script src="js/ui/dom.js?v=5.4"></script>
-<script src="js/core/loader.js?v=5.4"></script>
-<script src="js/fx/gpu.js?v=5.4"></script>
-<script src="js/fx/engine.js?v=5.4"></script>
-<script src="js/fx/bakery-fx.js?v=5.4"></script>
-<script src="js/fx/board-skin.js?v=5.4"></script>
-<script src="js/ui/fx.js?v=5.4"></script>
-<script src="js/ui/overlays.js?v=5.4"></script>
-<script src="js/ui/bakery.js?v=5.4"></script>
-<script src="js/ui/match.js?v=5.4"></script>
-<script src="js/main.js?v=5.4"></script>
+<script src="js/config/placeholders.js?v=5.5"></script>
+<script src="js/config/assets.js?v=5.5"></script>
+<script src="js/config/levels.js?v=5.5"></script>
+<script src="js/config/guests.js?v=5.5"></script>
+<script src="js/config/meta.js?v=5.5"></script>
+<script src="js/config/dialogues.js?v=5.5"></script>
+<script src="js/config/shop.js?v=5.5"></script>
+<script src="js/core/storage.js?v=5.5"></script>
+<script src="js/core/board.js?v=5.5"></script>
+<script src="js/ui/dom.js?v=5.5"></script>
+<script src="js/core/loader.js?v=5.5"></script>
+<script src="js/fx/gpu.js?v=5.5"></script>
+<script src="js/fx/engine.js?v=5.5"></script>
+<script src="js/fx/bakery-fx.js?v=5.5"></script>
+<script src="js/fx/board-skin.js?v=5.5"></script>
+<script src="js/ui/fx.js?v=5.5"></script>
+<script src="js/ui/overlays.js?v=5.5"></script>
+<script src="js/ui/bakery.js?v=5.5"></script>
+<script src="js/ui/match.js?v=5.5"></script>
+<script src="js/main.js?v=5.5"></script>
 </body>
 </html>

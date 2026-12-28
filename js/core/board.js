@@ -11,7 +11,8 @@
  *            ряд с ней или по соседству и любой взрыв; сама фишка при этом остаётся
  *   steamer_box  пароварка вместо фишки: бьётся рядом по соседству или взрывом
  * За один шаг глазурь и пароварка теряют не больше одного слоя.
- * Предмет спуска (item) не собирается и не взрывается, а в нижнем ряду поля его забирает collectItems().
+ * Предмет спуска (item) не собирается и не взрывается. Выход для него есть под каждым столбцом: в любой клетке,
+ * ниже которой прямого пути уже нет (край поля или дыра '#'), его забирает collectItems().
  *
  * Особые фишки бесцветные: в ряд не собираются, а срабатывают от свапа с любой соседней,
  * от двойного нажатия или от чужого взрыва.
@@ -41,14 +42,19 @@ class Board {
     this.drop = level.drop;
     this.holes = Array.from({ length: this.size }, (_, r) =>
       Array.from({ length: this.size }, (_, c) => ({ '-': 'pass', '#': 'solid' })[level.mask?.[r]?.[c]] || ''));
-    this.bottom = this.size - 1;                       // нижний ряд, где есть хоть одна клетка
-    while (this.holes[this.bottom].every(Boolean)) this.bottom--;
+    this.exits = this.allCells().filter(({ r, c }) => this.isExit(r, c));
     this.generate();
   }
 
   piece(type) { return { id: this.nextId++, type }; }
   randomType() { return this.types[Math.floor(this.rng() * this.types.length)]; }
   isCell(r, c) { return r >= 0 && c >= 0 && r < this.size && c < this.size && !this.holes[r][c]; }
+  /* Ниже этой клетки прямого пути нет: дыры '-' пролетаем, а край поля и дыра '#' — это выход */
+  isExit(r, c) {
+    if (!this.isCell(r, c)) return false;
+    do r++; while (this.holes[r]?.[c] === 'pass');
+    return !this.isCell(r, c);
+  }
   /* Фишку можно двигать пальцем, и она падает */
   isFree(r, c) { return Boolean(this.grid[r]?.[c]) && !this.glaze[r][c]; }
   typeAt(r, c) {
@@ -192,7 +198,8 @@ class Board {
     return Object.keys(count).sort((a, b) => count[b] - count[a])[0];
   }
 
-  /* Один шаг. action: { swap: [a, b] } после свапа, { tap: клетка }, { booster, cell } или ничего (каскад).
+  /* Один шаг. action: { swap: [a, b] } после свапа, { tap: клетка }, { booster, cell },
+   * { salvo: клетки } — залп особых фишек по очереди, или ничего (каскад).
    * Возвращает null, если убирать нечего */
   resolve(action = {}) {
     const step = { groups: this.findGroups(), removed: [], flourHits: [], glazeHits: [], steamerHits: [], blasts: [], converted: [], created: [] };
@@ -240,6 +247,11 @@ class Board {
       }
       if (action.booster === 'rolling_pin') queue.push({ special: 'rolling_pin', r, c, wave: 0, rows: [r], cols: [] });
       if (action.booster === 'firework') queue.push({ special: 'firework', r, c, wave: 0, rows: [], cols: [], radius: 1 });
+    }
+
+    if (action.salvo) {
+      step.salvo = true;
+      action.salvo.forEach(({ r, c }, i) => queue.push({ r, c, wave: i, rows: [], cols: [], arm: this.grid[r][c] }));
     }
 
     for (const { cells } of step.groups) for (const { r, c } of cells) hit(r, c, 0);
@@ -379,15 +391,50 @@ class Board {
     return [...drops.values()];
   }
 
-  /* Предметы, добравшиеся до нижнего ряда, покидают поле: [{ piece, r, c }] */
+  /* Предметы, добравшиеся до выхода, покидают поле: [{ piece, r, c }] */
   collectItems() {
-    const out = [], r = this.bottom;
-    this.grid[r].forEach((piece, c) => {
-      if (!piece?.item) return;
+    const out = [];
+    for (const { r, c } of this.exits) {
+      const piece = this.grid[r][c];
+      if (!piece?.item) continue;
       this.grid[r][c] = null;
       out.push({ piece, r, c });
-    });
+    }
     return out;
+  }
+
+  /* Копия для примерки хода */
+  clone() {
+    const rows = map => map.map(row => row.slice());
+    return Object.assign(Object.create(Board.prototype), this, {
+      grid: this.grid.map(row => row.map(p => p && { ...p })), flour: rows(this.flour), glaze: rows(this.glaze), steamer_box: rows(this.steamer_box),
+    });
+  }
+  /* Сколько клеток предметам осталось до выхода, в сумме */
+  itemsWay() {
+    let way = 0;
+    for (const { r, c } of this.allCells()) if (this.grid[r][c]?.item) for (let y = r; !this.isExit(y, c); y++) way++;
+    return way;
+  }
+  /* Ход для подсказки: прежде всего помогает целям, при равенстве создаёт особую фишку */
+  bestMove(goals) {
+    const PRIZE = { rainbow_lotus: 5, steamer_bomb: 3.5, wind_arrow: 3 };
+    let best = null, top = -1;
+    for (const move of this.findMoves()) {
+      const trial = this.clone();
+      trial.swap(move.a, move.b);
+      const step = trial.resolve({ swap: [move.a, move.b] });
+      if (!step) continue;
+      let score = this.rng() * .5 + step.created.reduce((sum, x) => sum + PRIZE[x.piece.special], 0);
+      for (const { type, left } of goals) {
+        if (!left) continue;
+        if (type in LAYER_GOALS) score += 3 * step[LAYER_GOALS[type]].length;
+        else if (type === 'drop_item') { trial.collapse(); score += 2.5 * (this.itemsWay() - trial.itemsWay()); }
+        else score += 2 * Math.min(left, step.removed.filter(x => x.piece.type === type).length);
+      }
+      if (score > top) { top = score; best = move; }
+    }
+    return best;
   }
 
   /* Перемешать до доски без совпадений, но с ходом. Глазурь и предметы остаются на местах */

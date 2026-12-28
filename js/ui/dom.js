@@ -75,32 +75,68 @@ function animate(node, frames, options) {
   return node.animate(frames, { fill: 'none', ...options }).finished.catch(() => {});
 }
 
-/* ---------- Звук: короткие синтезированные ноты, без файлов ---------- */
+/* ---------- Звук: короткие синтезированные ноты, без файлов ----------
+ * iOS усыпляет звук после звонка, блокировки или сворачивания (suspended или interrupted) и будит его
+ * только из касания. Поэтому просыпаемся из любого состояния на каждом касании и при возврате в игру,
+ * а если контекст не ожил, следующее касание создаёт новый */
 const Sound = {
-  ctx: null,
-  tone(freq, at = 0, length = 0.14, type = 'sine', volume = 0.12) {
-    if (!Save.data.sound) return;
+  ctx: null, out: null, stuck: false,
+  init() {
+    for (const type of ['pointerup', 'click', 'keydown']) document.addEventListener(type, () => this.wake(true), true);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) this.wake(); });
+    addEventListener('pageshow', () => this.wake());
+  },
+  /* touch — вызов из касания: только в нём iOS разрешает создать или разбудить звук */
+  wake(touch = false) {
+    if (!Save.data?.sound) return Promise.resolve();
     try {
-      this.ctx ??= new (window.AudioContext || window.webkitAudioContext)();
-      if (this.ctx.state === 'suspended') this.ctx.resume();
+      if (touch && (this.stuck || !this.ctx || this.ctx.state === 'closed')) {
+        const old = this.ctx;
+        this.stuck = false;
+        this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+        this.out = this.ctx.createDynamicsCompressor();                 // салют из многих взрывов не хрипит
+        this.out.connect(this.ctx.destination);
+        if (old && old.state !== 'closed') old.close().catch(() => {});
+      }
+      const { ctx } = this;
+      if (!ctx || ctx.state === 'running') return Promise.resolve();
+      if (touch) setTimeout(() => { if (this.ctx === ctx && ctx.state !== 'running' && !document.hidden) this.stuck = true; }, 600);
+      return Promise.resolve(ctx.resume()).catch(() => {});
+    } catch (e) { return Promise.resolve(); }                           // без звука игра полноценна
+  },
+  tone(freq, at = 0, length = 0.14, type = 'sine', volume = 0.12) {
+    if (!Save.data.sound || document.hidden) return;
+    if (this.ctx?.state === 'running') return this.play(freq, at, length, type, volume);
+    // Спящий звук копил бы ноты и выдал их разом: играем, только если он проснулся сразу
+    const asked = performance.now();
+    this.wake().then(() => { if (this.ctx?.state === 'running' && performance.now() - asked < 200) this.play(freq, at, length, type, volume); });
+  },
+  play(freq, at, length, type, volume) {
+    try {
       const t = this.ctx.currentTime + at;
       const osc = this.ctx.createOscillator(), gain = this.ctx.createGain();
       osc.type = type;
       osc.frequency.value = freq;
       gain.gain.setValueAtTime(volume, t);
       gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
-      osc.connect(gain).connect(this.ctx.destination);
+      osc.connect(gain).connect(this.out);
       osc.start(t);
       osc.stop(t + length);
     } catch (e) { /* без звука игра полноценна */ }
   },
   tap()    { this.tone(520, 0, 0.07, 'triangle', 0.07); },
   bad()    { this.tone(210, 0, 0.12, 'triangle'); this.tone(170, 0.09, 0.14, 'triangle'); },
-  match(combo) {                                   // пентатоника: чем выше комбо, тем выше нота
-    const scale = [523, 587, 659, 784, 880, 1047, 1175, 1319];
-    const i = Math.min(combo - 1, scale.length - 3);
-    this.tone(scale[i]); this.tone(scale[i + 2], 0.06);
+  /* Пентатоника от до второй октавы: чем выше комбо, тем выше нота. Растёт до ×13, дальше ухо уже не различает */
+  note(i) { return 523.25 * 2 ** (Math.floor(i / 5) + [0, 2, 4, 7, 9][i % 5] / 12); },
+  match(combo) {
+    const i = Math.min(combo - 1, 12), soft = i > 6 ? .08 : .12;
+    this.tone(this.note(i), 0, .14, 'sine', soft); this.tone(this.note(i + 2), .06, .14, 'sine', soft);
+    if (combo > 3) this.tone(this.note(i + 4), .12, .2, 'sine', soft * .7);
   },
+  land(n)   { this.tone(150 + Math.random() * 25, 0, .06, 'triangle', Math.min(.035 + n * .008, .08)); },      // мягкий стук
+  shuffle() { [392, 330, 440, 370, 494, 587].forEach((f, i) => this.tone(f, i * .065, .1, 'triangle', .045)); },
+  goal()    { [784, 1047, 1319].forEach((f, i) => this.tone(f, i * .07, .24, 'sine', .1)); },
+  near()    { [523, 494, 587].forEach((f, i) => this.tone(f, i * .16, .3, 'triangle', .1)); },
   whoosh() { [880, 1175, 1568].forEach((f, i) => this.tone(f, i * 0.04, 0.16, 'sine', 0.08)); },
   boom()   { this.tone(110, 0, 0.32, 'triangle', 0.3); this.tone(62, 0.02, 0.42, 'sine', 0.3); },
   magic()  { [784, 988, 1175, 1568, 1976].forEach((f, i) => this.tone(f, i * 0.06, 0.26, 'sine', 0.09)); },
@@ -119,12 +155,17 @@ const Telegram_ = {
   get app() { return window.Telegram?.WebApp; },
   init() {
     // SDK грузится только внутри Telegram: клиент передаёт tgWebAppData в адресе
-    if (!/tgWebApp/.test(location.hash + location.search)) return;
+    document.addEventListener('click', e => { if (e.target.closest('button:not(:disabled)')) this.haptic('light'); }, true);
+    if (!/tgWebApp/.test(location.hash + location.search)) return Cloud.done();
     const script = el('script');
     script.src = 'https://telegram.org/js/telegram-web-app.js';
+    script.onerror = () => Cloud.done();
     script.onload = () => {
       const app = this.app;
-      if (!app) return;
+      if (!app) return Cloud.done();
+      Cloud.start(app);
+      app.onEvent?.('activated', () => Sound.wake());                  // Bot API 8.0: игру развернули
+      app.onEvent?.('deactivated', () => Cloud.flush());
       app.ready();
       app.expand();
       for (const event of ['safeAreaChanged', 'contentSafeAreaChanged', 'fullscreenChanged', 'fullscreenFailed']) app.onEvent?.(event, () => this.insets());
@@ -149,10 +190,14 @@ const Telegram_ = {
     root.setProperty('--content-bottom', (content.bottom || 0) + 'px');
     if (Gfx.canvas) Stage.resize();                               // поле сдвинулось: холст и касания узнают новые координаты
   },
+  /* light | medium | heavy | rigid — удары, success | error | warning — уведомления.
+   * Залп сливается в одну вибрацию: в пределах 45 мс проходит только более сильная */
+  RANK: { light: 1, rigid: 2, medium: 3, heavy: 4, warning: 5, error: 5, success: 6 }, last: 0, rank: 0,
   haptic(kind) {
-    const app = this.app;
-    if (!app?.isVersionAtLeast?.('6.1')) return;
-    if (kind === 'success' || kind === 'error') app.HapticFeedback.notificationOccurred(kind);
+    const app = this.app, now = performance.now();
+    if (!app?.isVersionAtLeast?.('6.1') || !app.HapticFeedback || (now - this.last < 45 && this.RANK[kind] <= this.rank)) return;
+    this.last = now; this.rank = this.RANK[kind];
+    if (this.rank > 4) app.HapticFeedback.notificationOccurred(kind);
     else app.HapticFeedback.impactOccurred(kind);
   },
 };

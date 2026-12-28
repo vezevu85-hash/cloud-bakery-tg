@@ -7,7 +7,7 @@
  *   — в кадре ничего не создаётся: частицы и анимации лежат в пулах, буферы выделены заранее, текстуры готовы;
  *   — размеры элементов страницы читаются только при её изменении, никогда в кадре.
  * ==========================================================================*/
-const VERSION = '5.4';
+const VERSION = '5.5';
 
 /* ---------- Чёткость холста. Эффекты всегда полные, меняется только число точек ---------- */
 const Quality = {
@@ -90,7 +90,7 @@ const Tween = {
 
 /* ---------- Единый цикл кадров ---------- */
 const Stage = {
-  scene: null, name: '', id: 0, last: 0, frozen: 0, heavy: 0, seen: 0, calmUntil: 0,
+  scene: null, name: '', id: 0, speed: 1, last: 0, frozen: 0, heavy: 0, seen: 0, calmUntil: 0,
   box: { left: 0, top: 0, w: 0, h: 0 },
   init() {
     Gfx.init($('#game'));
@@ -121,7 +121,7 @@ const Stage = {
   },
   stop() { cancelAnimationFrame(this.id); this.id = 0; },
   step: now => {
-    const S = Stage, raw = Math.max(now - S.last, 0), ms = Math.min(raw, 100), dt = ms / 1000;   // один и тот же шаг для фишек, частиц и часов
+    const S = Stage, raw = Math.max(now - S.last, 0), ms = Math.min(raw, 100) * S.speed, dt = ms / 1000;   // один и тот же шаг для фишек, частиц и часов
     S.last = now;
     try {
       const t0 = performance.now();

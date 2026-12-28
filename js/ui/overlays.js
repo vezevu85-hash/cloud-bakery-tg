@@ -51,15 +51,18 @@ const Dialogue = {
     return this.play(DIALOGUES[key]).then(() =>
       Save.commit({ seenDialogues: [...Save.data.seenDialogues, key] }));
   },
-  play(lines) {
+  /* go — подпись последней кнопки, stay — второй выход вместо неё: тогда Promise вернёт 'stay' */
+  play(lines, { go = 'Понятно', stay = '' } = {}) {
     return new Promise(resolve => {
+      this.go = go;
+      this.stay = stay;
       this.lines = lines;
       this.index = 0;
-      this.finish = () => {
+      this.finish = how => {
         this.finish = null;
         $('#dialogue').hidden = true;
         BakeryFx.speaking = '';
-        resolve();
+        resolve(how);
       };
       $('#dialogue').hidden = false;
       this.show();
@@ -78,8 +81,10 @@ const Dialogue = {
       ref => { $('.portrait', root).innerHTML = img(ref, '', this.NAMES[who]); }, () => !this.finish || this.lines[this.index] !== line);
     $('.speaker', root).textContent = this.NAMES[who];
     $('.line', root).textContent = text;
-    $('.skip', root).hidden = this.lines.length < 2;                  // одну реплику пропускать незачем
-    $('.next', root).textContent = this.index === this.lines.length - 1 ? 'Понятно' : 'Далее';
+    const last = this.index === this.lines.length - 1;
+    $('.skip', root).hidden = this.lines.length < 2 && !this.stay;     // одну реплику пропускать незачем
+    $('.skip', root).textContent = last && this.stay || 'Пропустить';
+    $('.next', root).textContent = last ? this.go : 'Далее';
     animate($('.portrait img', root), [
       { transform: 'translateY(24px) scale(.94,1.04)', opacity: 0 },
       { transform: 'translateY(0) scale(1.04,.96)', opacity: 1, offset: 0.7 },
@@ -94,7 +99,7 @@ const Dialogue = {
   },
   init() {
     $('#dialogue').addEventListener('click', e => {
-      if (e.target.closest('.skip')) { Sound.tap(); this.finish?.(); }
+      if (e.target.closest('.skip')) { Sound.tap(); this.finish?.('stay'); }
       else this.next();
     });
   },

@@ -16,8 +16,9 @@ const App = {
 /* Порядок запуска: экран загрузки уже виден → картинки первого экрана → фон запечён → занавес открывается.
  * Диалог и гость появляются только на готовой сцене, остальной арт догружается после */
 (async () => {
-  Telegram_.init();
   Save.load();
+  Telegram_.init();
+  Sound.init();
   await window.cssReady;
   Stage.init();
   Spr.init();
@@ -33,6 +34,9 @@ const App = {
   Match.init();
   window.booted = true;
   await Splash.hold(Bakery.firstArt(), 'Разжигаем печь…');
+  // Прогресс мог остаться в облаке Telegram. Новичка на новом телефоне ждём чуть дольше, чем знакомого игрока
+  await Promise.race([Cloud.ready, wait(Save.fresh ? 3000 : 700)]);
+  if (Cloud.adopt()) { Meter.apply(); Bakery.dress(); await Splash.hold(Bakery.firstArt(), 'Вспоминаем ваши рецепты…'); }
   await BakeryFx.whenBaked();
   Bakery.curtain();
   await Promise.race([new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))), wait(400)]);   // первый кадр сцены уже на экране

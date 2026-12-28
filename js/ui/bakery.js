@@ -60,6 +60,7 @@ const Bakery = {
   async enter() {
     const mine = ++this.visit, here = () => mine === this.visit;
     $('#order').hidden = true;
+    if (Cloud.adopt()) this.dress();                   // на другом устройстве ушли дальше
     this.clearTable();
     BakeryFx.start();
     this.showGuest(Save.data.serving);
@@ -136,12 +137,13 @@ const Bakery = {
     await Tween.run(BakeryFx.who('guest').whole, this.ARRIVE, { duration: 720, easing: 'out', back: true });
     if (!here()) return;
     const greeting = `greet_${order.guest.id}_${order.visit}`;
+    const bubble = $('#order');
     if (!order.repeat && !Save.data.seenDialogues.includes(greeting)) {
-      await Dialogue.play(order.greet);
+      const choice = await Dialogue.play(order.greet, { go: 'Готовить!', stay: 'Осмотреться' });
       if (!here()) return;
       Save.commit({ seenDialogues: [...Save.data.seenDialogues, greeting] });
+      if (choice !== 'stay') { bubble.hidden = false; return this.cook(); }      // сразу на поле, без лишнего нажатия
     }
-    const bubble = $('#order');
     bubble.hidden = false;
     animate(bubble, [{ transform: 'scale(.3)', opacity: 0 }, { transform: 'scale(1.07)', opacity: 1, offset: 0.7 }, { transform: 'none' }], { duration: 320 });
   },
@@ -185,7 +187,8 @@ const Bakery = {
     Save.commit({ served: Save.data.served + 1, serving: false });
     this.renderHud();
     if (!order.repeat) {
-      await this.showEntry(order);
+      if (order.visit + 1 < guest.visits.length) this.toast(order);           // сердечко приходит само, без окна
+      else await this.showEntry(order);
       if (!here()) return;
     }
     this.zoom(1, 700);
@@ -240,7 +243,18 @@ const Bakery = {
     }, resolve));
   },
 
-  /* Новая запись в Книге гостей: сердечко и рецепт */
+  /* Плашка «дружба крепнет»: не ждёт нажатия */
+  toast({ guest, visit }) {
+    const node = $('#toast'), hearts = visit + 1;
+    node.innerHTML = `${heartsHtml(hearts, guest.visits.length)}<span><b>Дружба крепнет!</b>Новый рецепт в\u00a0Книге гостей</span>`;
+    node.hidden = false;
+    Sound.magic();
+    Telegram_.haptic('success');
+    animate($$('.icon', node)[visit], [{ transform: 'scale(0)' }, { transform: 'scale(1.7) rotate(-12deg)', offset: .6 }, { transform: 'none' }], { duration: 600 });
+    clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => { node.hidden = true; }, 2600);
+  },
+  /* Дружба до конца: окно с сердечками и рецептом */
   showEntry(order) {
     const { guest, visit } = order, hearts = visit + 1, total = guest.visits.length;
     return new Promise(resolve => {

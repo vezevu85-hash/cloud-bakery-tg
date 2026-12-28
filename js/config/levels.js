@@ -12,6 +12,7 @@
  *            { type: 'drop_item' }        спустить предметы из drop (для целей без count число считается само)
  *
  * Карты поля, строка = ряд, символ = клетка:
+ *   (предметам выход не нужен отдельно: он есть под каждым столбцом, см. Board.isExit)
  *   mask   : форма. '.' клетка, '-' дыра (фишки пролетают насквозь), '#' дыра (фишки обтекают её сбоку)
  *   flour, glaze, steamer_box : '.' пусто, '1' один слой, '2' два слоя
  *   drop   : { item: ключ ASSETS.items, cells: [[ряд, столбец], …] } — где предметы лежат в начале
@@ -21,7 +22,7 @@ const ALL_TILES = ['bao', 'tea', 'mandarin', 'lantern', 'lotus'];
 const LEVELS = [
   // 1. Квадрат: просто собираем
   {
-    name: 'Мандарины и чай', size: 7, moves: 15, intro: ['level_1'],
+    name: 'Мандарины и чай', size: 7, moves: 15,
     types: ['bao', 'tea', 'mandarin', 'lotus'],
     goals: [{ type: 'mandarin', count: 11 }, { type: 'tea', count: 11 }],
   },
@@ -42,7 +43,7 @@ const LEVELS = [
   },
   // 3. Срезанные углы: глазурь
   {
-    name: 'Лотосовый чай', size: 7, moves: 12, intro: ['level_3', 'glaze'],
+    name: 'Лотосовый чай', size: 7, moves: 12, intro: ['glaze'],
     types: ['bao', 'mandarin', 'lantern', 'lotus'],
     goals: [{ type: 'lotus', count: 14 }, { type: 'glaze' }],
     mask: [
@@ -66,7 +67,7 @@ const LEVELS = [
   },
   // 4. Крест: пароварки
   {
-    name: 'Баоцзы в дорогу', size: 8, moves: 18, intro: ['steamer_box'],
+    name: 'Баоцзы в дорогу', size: 8, moves: 19, intro: ['steamer_box', 'level_4'],
     types: ALL_TILES,
     goals: [{ type: 'mandarin', count: 14 }, { type: 'steamer_box' }],
     mask: [
@@ -108,7 +109,7 @@ const LEVELS = [
   },
   // 6. Арка: густая мука и глазурь
   {
-    name: 'Лотосовые пирожные', size: 8, moves: 18, intro: ['level_4', 'level_5'],
+    name: 'Лотосовые пирожные', size: 8, moves: 19, intro: ['level_5'],
     types: ALL_TILES,
     goals: [{ type: 'lotus', count: 14 }, { type: 'flour' }, { type: 'glaze' }],
     mask: [
@@ -125,7 +126,7 @@ const LEVELS = [
       '........',
       '........',
       '..1221..',
-      '..1221..',
+      '..1111..',
       '........',
       '........',
       '........',
@@ -195,8 +196,8 @@ const LEVELS = [
   },
   // 9. Финал главы: срезанные углы, свитки, пароварки и глазурь
   {
-    name: 'Лунный лотос', size: 8, moves: 22,
-    types: ALL_TILES,
+    name: 'Лунный лотос', size: 8, moves: 18,
+    types: ['bao', 'mandarin', 'lantern', 'lotus'],
     goals: [{ type: 'lotus', count: 14 }, { type: 'steamer_box' }, { type: 'drop_item' }],
     mask: [
       '--....--',
@@ -222,18 +223,18 @@ const LEVELS = [
       '........',
       '........',
       '........',
-      '...22...',
+      '...11...',
       '........',
       '........',
       '..1..1..',
       '........',
     ],
-    drop: { item: 'recipe_scroll', cells: [[0, 3], [0, 4]] },
+    drop: { item: 'recipe_scroll', cells: [[2, 3], [1, 4]] },
   },
   // 10. Добавка: перешеек с пароварками
   {
-    name: 'Добавка для Кая', size: 8, moves: 23,
-    types: ALL_TILES,
+    name: 'Добавка для Кая', size: 8, moves: 17,
+    types: ['bao', 'tea', 'mandarin', 'lotus'],
     goals: [{ type: 'mandarin', count: 14 }, { type: 'steamer_box' }, { type: 'drop_item' }],
     mask: [
       '........',
@@ -255,11 +256,11 @@ const LEVELS = [
       '........',
       '........',
     ],
-    drop: { item: 'kai_letter', cells: [[0, 2], [0, 5]] },
+    drop: { item: 'kai_letter', cells: [[1, 2], [0, 5]] },
   },
   // 11. Добавка: бублик в двойной глазури
   {
-    name: 'Добавка для Дина', size: 8, moves: 17,
+    name: 'Добавка для Дина', size: 8, moves: 20,
     types: ALL_TILES,
     goals: [{ type: 'bao', count: 15 }, { type: 'flour' }, { type: 'glaze' }],
     mask: [
@@ -295,8 +296,8 @@ const LEVELS = [
   },
   // 12. Добавка: крест, где есть всё
   {
-    name: 'Добавка для Аи', size: 8, moves: 28,
-    types: ALL_TILES,
+    name: 'Добавка для Аи', size: 8, moves: 21,
+    types: ['tea', 'mandarin', 'lantern', 'lotus'],
     goals: [{ type: 'lantern', count: 12 }, { type: 'glaze' }, { type: 'steamer_box' }, { type: 'drop_item' }],
     mask: [
       '--....--',
@@ -328,7 +329,7 @@ const LEVELS = [
       '........',
       '........',
     ],
-    drop: { item: 'recipe_scroll', cells: [[0, 2], [0, 5]] },
+    drop: { item: 'recipe_scroll', cells: [[1, 2], [1, 5]] },
   },
 ];
 
@@ -344,9 +345,9 @@ const BALANCE = {
   scorePerBlastTile: 40,  // за каждую фишку, убранную взрывом
 };
 
-/* Бустеры: покупаются за монеты прямо во время уровня и не тратят ход */
+/* Бустеры: покупаются за монеты прямо во время уровня и не тратят ход. По одному каждому игроку в подарок (Save.gifts) */
 const BOOSTERS = [
-  { id: 'chopsticks',  title: 'Палочки',   cost: 100, hint: 'Палочки: выбери фишку или препятствие.' },
+  { id: 'chopsticks',  title: 'Палочки',   cost: 50, hint: 'Палочки: выбери фишку или препятствие.' },
   { id: 'rolling_pin', title: 'Скалка',    cost: 200, hint: 'Скалка: выбери ряд, который раскатать.' },
   { id: 'firework',    title: 'Фейерверк', cost: 300, hint: 'Фейерверк: выбери центр взрыва 3×3.' },
 ];

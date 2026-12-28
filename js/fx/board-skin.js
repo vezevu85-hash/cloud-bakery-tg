@@ -203,15 +203,20 @@ const BoardSkin = {
     for (let z = 0; z < 7; z++) for (let i = 0; i < tiles.length; i++) if (tiles[i].z === z && !tiles[i].gone) this.drawTile(tiles[i], now);
     for (let i = 0; i < covers.length; i++) if (covers[i].hp) this.drawCover(covers[i]);
     if (level.drop) {                                                  // стрелки выхода для писем
-      const e = calmMotion.matches ? 0 : (1 - Math.cos(now * 6.981)) / 2, pic = Gfx.art(ASSETS.ui.exit), row = Match.board.bottom, s = .44 * (1 + .22 * e);
-      for (let c = 0; c < n; c++) if (Match.board.isCell(row, c)) G.put(pic, c + .5, row + 1.08 + .097 * e, s, s, 0, 1, 1, 0);
+      const e = calmMotion.matches ? 0 : (1 - Math.cos(now * 6.981)) / 2, pic = Gfx.art(ASSETS.ui.exit), s = .44 * (1 + .22 * e), { exits } = Match.board;
+      for (let i = 0; i < exits.length; i++) G.put(pic, exits[i].c + .5, exits[i].r + 1.08 + .097 * e, s, s, 0, 1, 1, 0);
     }
     if (this.sweep > 0) this.drawGlint(size);
   },
   drawTile(p, now) {
     const G = Gfx, { at, inner: v } = p, a = at.a * v.a, calm = calmMotion.matches;
     let x = p.c + .5 + at.x + v.x, y = p.r + .5 + at.y + v.y, sx = v.sx, sy = v.sy;
-    if (p.hint) { const e = (1 - Math.cos(now * 6.981)) / 2; x += p.hx * e; y += p.hy * e; sx *= 1 + .08 * e; sy *= 1 + .08 * e; }
+    if (p.hint) { const e = calm ? 0 : (1 - Math.cos(now * 4.6)) / 2; x += p.hx * e; y += p.hy * e; sx *= 1 + .08 * e; sy *= 1 + .08 * e; }
+    if (p.hint) {                                                      // подсказка: мягкое золотое свечение
+      const e = calm ? .6 : (1 - Math.cos(now * 4.6)) / 2, s = 1.5 + .22 * e;
+      G.put(Spr.halo, x, y, s, s, 0, 1, a * (.65 + .35 * e), .45);
+      G.put(Spr.select, x, y, 1, 1, 0, 1, a * (.45 + .55 * e), .2);
+    }
     if (p.selected) G.put(Spr.select, x, y, sx, sy, v.r, 1, a, 0);
     if (p.matched) G.put(Spr.matched, x, y, sx, sy, v.r, 1, a, .3);
     if (p.special) {
