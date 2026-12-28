@@ -327,7 +327,7 @@ const Bakery = {
   openSettings() {
     const label = () => `Звук: ${Save.data.sound ? 'включён' : 'выключен'}`;
     const sharp = () => `Чёткость: ${Quality.LABELS[Quality.choice]}`;
-    const meter = () => `Счётчик кадров: ${Save.data.meter ? 'включён' : 'выключен'}`;
+    const meter = () => `Счётчик кадров: ${Save.data.showFps ? 'включён' : 'выключен'}`;
     Modal.open(`<h2>Настройки</h2>
       <button class="btn" data-act="sound">${label()}</button>
       <button class="btn" data-act="quality">${sharp()}</button>
@@ -335,7 +335,7 @@ const Bakery = {
       <button class="btn danger" data-act="reset">Начать игру заново</button>
       <p class="version">v${VERSION}</p>`, {
       quality: button => { Quality.next(); button.textContent = sharp(); },
-      meter: button => { Save.commit({ meter: !Save.data.meter }); Meter.apply(); button.textContent = meter(); },
+      meter: button => { Save.commit({ showFps: !Save.data.showFps }); Meter.apply(); button.textContent = meter(); },
       sound: button => { Save.commit({ sound: !Save.data.sound }); button.textContent = label(); Sound.tap(); },
       reset: () => Modal.open(`<h2>Начать заново?</h2><p>Уровни, монеты, покупки, дружба с гостями и рецепты пропадут. Вернуть их не получится.</p>
         <button class="btn danger" data-act="yes">Стереть прогресс</button><button class="btn" data-act="close">Отмена</button>`, {

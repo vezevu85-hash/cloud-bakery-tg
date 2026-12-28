@@ -13,7 +13,7 @@ const Save = {
     seenDialogues: [],
     sound: true,
     quality: 'auto',     // чёткость холста: auto | high | normal
-    meter: true,         // счётчик кадров в углу экрана
+    showFps: false,      // отладочный счётчик кадров, включается в настройках
     owned: [],           // купленные украшения (id из SHOP)
     worn: [],            // какие из них сейчас включены
   }),
@@ -24,6 +24,7 @@ const Save = {
     try {
       const saved = JSON.parse(localStorage.getItem(this.KEY));
       if (!saved) return;
+      delete saved.meter;                              // в v5.2 счётчик был включён у всех, теперь он спрятан
       if (saved.version === this.VERSION) Object.assign(this.data, saved);
       else this.commit(this.migrate(saved));
     } catch (e) { console.warn('Сохранение не прочитано', e); }
@@ -45,5 +46,5 @@ const Save = {
     try { localStorage.setItem(this.KEY, JSON.stringify(this.data)); }
     catch (e) { console.warn('Сохранение не записано', e); }
   },
-  reset() { this.commit({ ...this.defaults(), sound: this.data.sound, quality: this.data.quality, meter: this.data.meter }); },
+  reset() { this.commit({ ...this.defaults(), sound: this.data.sound, quality: this.data.quality, showFps: this.data.showFps }); },
 };

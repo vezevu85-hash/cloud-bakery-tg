@@ -7,7 +7,7 @@
  *   — в кадре ничего не создаётся: частицы и анимации лежат в пулах, буферы выделены заранее, текстуры готовы;
  *   — размеры элементов страницы читаются только при её изменении, никогда в кадре.
  * ==========================================================================*/
-const VERSION = '5.2';
+const VERSION = '5.2.1';
 
 /* ---------- Чёткость холста. Эффекты всегда полные, меняется только число точек ---------- */
 const Quality = {
@@ -158,8 +158,9 @@ const Meter = {
   bakery: { n: 0, sum: 0, up: 0, dr: 0, max: 0, fps: 0, ms: 0, upd: 0, drw: 0, top: 0 },
   match: { n: 0, sum: 0, up: 0, dr: 0, max: 0, fps: 0, ms: 0, upd: 0, drw: 0, top: 0 },
   shown: 0,
-  apply() { $('#meter').hidden = !Save.data.meter; },
+  apply() { $('#meter').hidden = !Save.data.showFps; },
   frame(name, raw, up, dr, now) {
+    if (!Save.data.showFps) return;                                    // выключен: ничего не считаем и не пишем на страницу
     const m = this[name];
     m.n++; m.sum += raw; m.up += up; m.dr += dr;
     if (raw > m.max) m.max = raw;
@@ -167,7 +168,6 @@ const Meter = {
     this.shown = now;
     m.ms = m.sum / m.n; m.fps = 1000 / m.ms; m.upd = m.up / m.n; m.drw = m.dr / m.n; m.top = m.max;
     m.n = m.sum = m.up = m.dr = m.max = 0;
-    if (!Save.data.meter) return;
     const line = (title, q, on) => q.fps ? `${on ? '▸' : ' '}${title} ${q.fps.toFixed(0)} fps · ${q.ms.toFixed(1)} ms · max ${q.top.toFixed(0)}\n` : '';
     $('#meter').textContent = `v${VERSION} ${Gfx.mode} ×${Gfx.res} · ${Gfx.quads} спр / ${Gfx.draws} выз\n` + line('Пекарня', this.bakery, name === 'bakery') + line('Поле', this.match, name === 'match') + `update ${m.upd.toFixed(1)} · draw ${m.drw.toFixed(1)} ms`;
   },
