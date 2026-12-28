@@ -7,7 +7,7 @@
  *   — в кадре ничего не создаётся: частицы и анимации лежат в пулах, буферы выделены заранее, текстуры готовы;
  *   — размеры элементов страницы читаются только при её изменении, никогда в кадре.
  * ==========================================================================*/
-const VERSION = '5.2.1';
+const VERSION = '5.3';
 
 /* ---------- Чёткость холста. Эффекты всегда полные, меняется только число точек ---------- */
 const Quality = {
@@ -389,7 +389,8 @@ const Spr = {
     const three = (name, rgb) => jobs.push(...[0, 1, 2].map(i => () => T.smoke(i, rgb)), () => { this[name] = [0, 1, 2].map(i => t(T.smoke(i, rgb))); });
     three('warmSmoke', '255,232,200'); three('dustSmoke', '255,238,214');
     for (const f of Object.values(TILE_FX)) jobs.push(() => f.pics);
-    jobs.push(() => GOLD.stars, () => GOLD.embers, () => Fx.sparks, () => this.lightning(), () => Fx.digits());
+    jobs.push(() => GOLD.stars, () => GOLD.embers, () => Fx.sparks, () => this.lightning(), () => Fx.digits(),
+      ...COMBO_WORDS.flatMap(c => c.words.map(text => () => Fx.phrase(text, c.from))), ...[2, 3, 4, 5].map(n => () => Fx.badge(n)));
     uploads.push(...jobs);
   },
   /* Отрезок молнии поперёк: белое ядро, цветная кромка, слабый ореол */

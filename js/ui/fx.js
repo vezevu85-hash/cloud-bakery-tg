@@ -24,7 +24,7 @@ const Fx = {
   pool: new Pool(150),
   actors: [],            // волны, клинки, молнии и летящие фишки: { t, life, u, move(u, dt), draw(u), done }
   notes: Array.from({ length: 14 }, () => ({ n: 0, chars: new Uint8Array(6), x: 0, y: 0, big: false, pose: newPose() })), nextNote: 0,
-  RISE: [key(0, 0, .4, .4, 0, 0, 0), key(0, -.3, 1.15, 1.15, 0, 1, .25), key(0, -.6, 1, 1, 0, 1, .65), key(0, -1.4, .95, .95, 0, 0, 1)],
+  RISE: [key(0, 0, .4, .4, 0, 0, 0), key(0, -.2, 1.1, 1.1, 0, 1, .22), key(0, -.45, 1, 1, 0, 1, .6), key(0, -1.2, .95, .95, 0, 0, 1)],
   get layer() { return $('#fx'); },
   init() { lazy(this, 'sparks', () => ({
     fire: ['255,190,70', '255,120,30', '255,240,190'].map(c => Gfx.tex(Tex.ember(c))), gust: ['255,214,90', '120,240,225'].map(c => Gfx.tex(Tex.ember(c))),
@@ -133,27 +133,49 @@ const Fx = {
   },
   /* Очки над рядом: цифры — готовые спрайты, строка собирается из них */
   digits() {
-    return this.glyphs ||= [[25, '#ffffff'], [34, '#ffc93c']].map(([size, color]) => [...'0123456789+'].map(ch => {
-      const c = this.word([[ch, size]], color, '#6a3a35', 6);
-      return { pic: Gfx.add(c), w: c.width / 2, h: c.height / 2, step: c.step };
-    }));
+    return this.glyphs ||= [[19, ['#ffffff', '#fff3cf', '#ffdc8c']], [23, ['#fff8dc', '#ffdf7e', '#ffb52e']]].map(([size, ramp]) => [...'0123456789+'].map(ch => this.word(ch, size, ramp, 3.4)));
   },
-  /* Надпись с толстой обводкой. lines: [[текст, размер], …], холст вдвое плотнее экрана */
-  word(lines, color, edge, stroke) {
-    const ctx = Tex.canvas(1).getContext('2d'), font = size => `700 ${size}px 'Balsamiq Sans', 'Trebuchet MS', sans-serif`;
-    const widths = lines.map(([text, size]) => { ctx.font = font(size); return ctx.measureText(text).width; }), w = Math.max(...widths), h = lines.reduce((n, l) => n + l[1], 0), c = ctx.canvas;
-    c.width = Math.ceil(w + stroke * 2 + 4) * 2; c.height = Math.ceil(h + stroke * 2 + 4) * 2;
-    ctx.scale(2, 2);
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.lineWidth = stroke;
-    let y = stroke + 2;
-    for (const [text, size] of lines) {
-      ctx.font = font(size);
-      ctx.strokeStyle = edge; ctx.strokeText(text, c.width / 4, y + size / 2);
-      ctx.fillStyle = color; ctx.fillText(text, c.width / 4, y + size / 2);
-      y += size;
+  FONT: size => `700 ${size}px 'Balsamiq Sans', 'Trebuchet MS', sans-serif`,
+  /* Надпись с вертикальным градиентом и тонкой обводкой; glow — мягкое золотое сияние позади. Холст втрое плотнее экрана */
+  word(text, size, ramp, stroke, glow = 0) {
+    const ctx = Tex.canvas(1).getContext('2d'), c = ctx.canvas, pad = stroke + 2 + glow;
+    ctx.font = this.FONT(size);
+    const wide = ctx.measureText(text).width, w = Math.ceil(wide + pad * 2), h = Math.ceil(size * 1.2 + pad * 2);
+    c.width = w * 3; c.height = h * 3;
+    ctx.scale(3, 3); ctx.translate(w / 2, h / 2);
+    if (glow) {
+      ctx.save(); ctx.scale(w / 2, h / 2);
+      ctx.fillStyle = Tex.radial(ctx, 0, 0, 1, [[0, '#ffb93cb0'], [.5, '#ffa52e60'], [1, '#ff9a2000']]); ctx.fillRect(-1, -1, 2, 2);
+      ctx.restore();
     }
-    c.step = w;
-    return c;
+    ctx.font = this.FONT(size); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    ctx.lineWidth = stroke; ctx.strokeStyle = '#8a3a1c'; ctx.strokeText(text, 0, .8);
+    const g = ctx.createLinearGradient(0, -size * .42, 0, size * .42);
+    ramp.forEach((color, i) => g.addColorStop(i / (ramp.length - 1), color));
+    ctx.fillStyle = g; ctx.fillText(text, 0, 0);
+    return { pic: Gfx.add(c), w, h, step: wide, text: wide, size };
+  },
+  /* Фразы и печатки комбо: каждая рисуется один раз */
+  phrases: {}, badges: {},
+  phrase(text, combo) {
+    const top = combo > 3;
+    return this.phrases[text] ||= this.word(text, combo > 2 ? 37 : 33, top ? ['#ffffff', '#fff0b0', '#ffb52e'] : ['#fffef6', '#fff0c4', '#ffcb57'], 4, 16);
+  },
+  /* Красный лак, золотая кайма */
+  badge(combo) {
+    if (this.badges[combo]) return this.badges[combo];
+    const text = '×' + combo, w = 38 + (combo > 9 ? 9 : 0), h = 30, ctx = Tex.canvas(w * 3, h * 3).getContext('2d'), box = (d, r) => { BoardSkin.round(ctx, d, d, w - d * 2, h - d * 2, r); ctx.fill(); };
+    const ramp = (...colors) => { const g = ctx.createLinearGradient(0, 2, 0, h - 2); colors.forEach((color, i) => g.addColorStop(i / (colors.length - 1), color)); return g; };
+    ctx.scale(3, 3);
+    ctx.fillStyle = '#5a1a12'; box(1, 11);
+    ctx.fillStyle = ramp('#fff3b0', '#ffcf4e', '#c07d1e'); box(2, 10);
+    ctx.fillStyle = '#6d0f18'; box(4, 8);
+    ctx.fillStyle = ramp('#f0604a', '#cf2f28', '#8d1620'); box(4.8, 7.4);
+    ctx.fillStyle = '#ffffff40'; BoardSkin.round(ctx, 7, 6, w - 14, 5, 2.5); ctx.fill();
+    ctx.font = this.FONT(17); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#5a0c12'; ctx.fillText(text, w / 2, h / 2 + 1.4);
+    ctx.fillStyle = '#fff3cf'; ctx.fillText(text, w / 2, h / 2 + .4);
+    return this.badges[combo] = { pic: Gfx.add(ctx.canvas), w, h };
   },
   points(x, y, value, big) {
     const note = this.notes[this.nextNote++ % this.notes.length], digits = String(value);
@@ -166,7 +188,7 @@ const Fx = {
     let w = 0;
     for (let i = 0; i < n; i++) w += set[chars[i]].step;
     let at = x - w * s / 2;
-    y += p.y * (big ? 48 : 35);
+    y += p.y * 30;
     for (let i = 0; i < n; i++) { const g = set[chars[i]]; Gfx.put(g.pic, at + g.step * s / 2, y, g.w * s, g.h * s, 0, 1, p.a, 0); at += g.step * s; }
   },
 

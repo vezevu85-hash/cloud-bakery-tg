@@ -296,7 +296,7 @@ const Match = {
       const points = (B.scorePerMatch + 50 * Math.max(0, cells.length - 3)) * combo;
       this.score += points;
       const mid = cells.reduce((s, x) => [s[0] + x.r / cells.length, s[1] + x.c / cells.length], [0, 0]);
-      Fx.points(...this.cellCenter(...mid), points, combo > 2);
+      Fx.points(...this.cellCenter(mid[0] - .3, mid[1]), points, combo > 2);
       for (const { r, c } of cells) {
         const found = removed.find(x => x.r === r && x.c === c);
         if (!found) {                                    // фишка под глазурью остаётся на месте
@@ -461,11 +461,12 @@ const Match = {
   },
 
   showCombo(combo) {
-    const { text } = COMBO_WORDS.findLast(w => combo >= w.from), look = BoardSkin.combo, big = 1 + Math.min(combo, 5) * 0.05, tilt = -.07;
-    const [size, color, edge] = combo > 3 ? [Math.min(40, BoardSkin.wrapW * .096), '#fff27a', '#b3261e'] : combo > 2 ? [46, '#ffc93c', '#6a3a35'] : [40, '#fff3cf', '#6a3a35'];
-    const name = 'combo' + combo + size, pic = this[name] ||= Gfx.add(Fx.word([[text, size], ['×' + combo, size * .7]], color, edge, 8));
-    look.pic = pic; look.w = pic.w / 2; look.h = pic.h / 2;
-    Tween.run(look.pose, [key(0, 0, .3, .3, -.14, 0, 0), key(0, 0, big + .2, big + .2, tilt, 1, .2), key(0, 0, big, big, tilt, 1, .75), key(0, -.2, big, big, tilt, 0, 1)], { duration: 950 });
+    const { words } = COMBO_WORDS.findLast(w => combo >= w.from), fresh = words.filter(w => w !== this.lastWord), look = BoardSkin.combo;
+    const text = this.lastWord = fresh[Math.random() * fresh.length | 0], tilt = Math.random() < .5 ? -.052 : .052;     // ±3°
+    look.word = Fx.phrase(text, combo);
+    look.badge = Fx.badge(combo);
+    look.fit = Math.min(1, BoardSkin.wrapW * .84 / look.word.text);
+    Tween.run(look.pose, [key(0, 6, .6, .6, 0, 0, 0), key(0, 0, 1.08, 1.08, tilt, 1, .16), key(0, 0, 1, 1, tilt, 1, .28), key(0, -5, 1, 1, tilt, 1, .55), key(0, -46, .97, .97, tilt, 0, 1)], { duration: 900 });
     if (combo >= 3) this.say(combo >= 4 ? 'happy' : 'smug', combo >= 4 ? 'Ладно, это было красиво.' : 'Хм. Неплохо, пекарь.');
   },
 

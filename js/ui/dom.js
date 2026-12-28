@@ -103,10 +103,27 @@ const Telegram_ = {
       if (!app) return;
       app.ready();
       app.expand();
+      for (const event of ['safeAreaChanged', 'contentSafeAreaChanged', 'fullscreenChanged', 'fullscreenFailed']) app.onEvent?.(event, () => this.insets());
+      // Bot API 8.0: на телефоне убираем шапку Telegram целиком. На компьютере окно остаётся окном
+      if (app.isVersionAtLeast('8.0') && /^(ios|android)/.test(app.platform) && app.requestFullscreen && !app.isFullscreen) {
+        try { app.requestFullscreen(); } catch (e) { /* клиент отказал: остаёмся развёрнутыми */ }
+      }
+      this.insets();
       if (app.isVersionAtLeast('6.1')) { app.setHeaderColor('#5bb5ea'); app.setBackgroundColor('#5bb5ea'); }
       if (app.isVersionAtLeast('7.7')) app.disableVerticalSwipes();   // свайп по полю не закроет игру
     };
     document.head.append(script);
+  },
+  /* Отступы от «чёлки» и от кнопок Telegram «Закрыть» и «⋯». Интерфейс сдвигается, холст остаётся во весь экран */
+  insets() {
+    const { safeAreaInset: safe = {}, contentSafeAreaInset: content = {}, isFullscreen } = this.app, root = document.documentElement.style;
+    root.setProperty('--safe-top', (safe.top || 0) + 'px');
+    root.setProperty('--safe-bottom', (safe.bottom || 0) + 'px');
+    // Кнопки Telegram лежат поверх игры, даже если клиент ещё не прислал их высоту
+    root.setProperty('--content-top', (content.top || (isFullscreen ? 46 : 0)) + 'px');
+    document.documentElement.classList.toggle('full', !!isFullscreen);
+    root.setProperty('--content-bottom', (content.bottom || 0) + 'px');
+    if (Gfx.canvas) Stage.resize();                               // поле сдвинулось: холст и касания узнают новые координаты
   },
   haptic(kind) {
     const app = this.app;

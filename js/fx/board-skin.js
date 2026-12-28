@@ -13,7 +13,7 @@ const BoardSkin = {
   BAND: 1.05,                                      // поле вокруг клеток на холсте, в долях клетки
   running: false, sweep: 0, nextSweep: 1.4, t: 0,
   X: 0, Y: 0, cell: 40, inner: 0, n: 8,            // левый верхний угол клеток, размер клетки и поля в пикселях экрана
-  quake: newPose(), combo: { pic: null, w: 0, h: 0, pose: newPose() },
+  quake: newPose(), combo: { word: null, badge: null, fit: 1, pose: newPose() },
   skin: null, mask: null, still: null, panel: null, aim: null, goals: [],
 
   init() {
@@ -37,7 +37,7 @@ const BoardSkin = {
     this.inner = b.width - 24;                                         // поле 12px вокруг клеток занимает рамка
     this.X = b.left - box.left + 12; this.Y = b.top - box.top + 12; this.cell = this.inner / this.n;
     const wrap = this.boardEl.parentNode.getBoundingClientRect(), panel = $('.panel').getBoundingClientRect();
-    this.comboX = wrap.left - box.left + wrap.width / 2; this.comboY = wrap.top - box.top + wrap.height * .42; this.wrapW = wrap.width;
+    this.comboX = wrap.left - box.left + wrap.width / 2; this.comboY = wrap.top - box.top + wrap.height * .38; this.wrapW = wrap.width;
     this.goals = $$('#goals .goal > img').map(node => Fx.center(node));
     this.panelX = panel.left - box.left + panel.width / 2; this.panelY = panel.top - box.top + panel.height / 2;
     const key = [this.inner, Gfx.res, panel.width, panel.height, $('#app').className].join();
@@ -258,9 +258,20 @@ const BoardSkin = {
     g.globalCompositeOperation = 'source-in'; g.setTransform(.825, .565, -.565, .825, at * 256, 128); g.drawImage(this.shine(), -26, -300, 52, 600);
     Gfx.put(c.pic ||= { src: g.canvas, w: 256, h: 256 }, this.n / 2, this.n / 2, size, size, 0, 1, .95, 0);
   },
+  /* Похвала за каскад: фраза, печатка с множителем у правого верхнего угла и мерцающие искры по бокам */
   drawCombo() {
-    const { pic, w, h, pose: p } = this.combo;
-    if (pic && p.anim) Gfx.put(pic, this.comboX, this.comboY + p.y * h, w * p.sx, h * p.sy, p.r, 1, p.a, 0);
+    const { word, badge, fit, pose: p } = this.combo, G = Gfx;
+    if (!word || !p.anim) return;
+    const s = p.sx * fit, half = word.text / 2, now = this.t;
+    G.view(s, this.comboX, this.comboY + p.y, p.r);
+    G.put(word.pic, 0, 0, word.w, word.h, 0, 1, p.a, 0);
+    for (let side = -1; side < 2; side += 2) {
+      const a = 15 + 4 * Math.sin(now * 9 + side), b = 9 + 3 * Math.sin(now * 11 + side * 2);
+      G.put(GOLD.stars[0], side * (half + 13), 3, a, a, now * side, 1, p.a, .4);
+      G.put(GOLD.stars[1], side * (half + 23), side * 5 - 4, b, b, -now, 1, p.a, .4);
+    }
+    G.put(badge.pic, half - 1, -word.size * .72, badge.w, badge.h, .12, 1, p.a, 0);
+    G.view(1, 0, 0);
   },
   shine: () => Tex.make('shine', 64, 8, ctx => {
     const g = ctx.createLinearGradient(0, 0, 64, 0);
