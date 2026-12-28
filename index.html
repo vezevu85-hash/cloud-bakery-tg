@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Небесная пекарня</title>
+<meta name="claude:search" content="Мобильная казуальная игра «три в ряд» про уютную пекарню на облаке, где готовят на заказ и слушают истории гостей. Игрок меняет местами фишки, собирает булочки, чайники, мандарины, фонарики и лотосы, сдувает муку, ломает глазурь и пароварки, спускает письма, создаёт взрывные особые фишки, пользуется бустерами, подаёт блюда гостям, растит дружбу и заполняет Книгу гостей. Рисованный мультяшный стиль: панда-пекарь, лунный кролик, журавль-почтальон Кай, дракончик Дин и лиса-кицунэ Ая. Cloud Bakery, match-3 puzzle game, cozy tavern, guest stories.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#5bb5ea">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Balsamiq+Sans:wght@400;700&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <div id="scenery" aria-hidden="true" hidden><canvas></canvas><canvas></canvas></div>
+
+  <!-- Экран 1: пекарня -->
+  <main id="bakery" class="screen">
+    <div class="stage-wrap">
+      <div id="stage"></div>
+      <button id="order" hidden></button>
+    </div>
+    <header class="hud">
+      <div class="stat" id="stat-hearts" aria-label="Сердечки дружбы"></div>
+      <div class="stat" id="stat-coins" aria-label="Монеты"></div>
+      <button class="round" id="btn-settings" aria-label="Настройки"></button>
+    </header>
+    <footer class="dock">
+      <button id="btn-book"><span class="pic"></span><b>Гости</b><span id="book-progress"></span></button>
+      <button id="btn-play"></button>
+    </footer>
+  </main>
+
+  <!-- Экран 2: 3 в ряд -->
+  <main id="match" class="screen" hidden>
+    <header class="top">
+      <button class="round" id="btn-pause" aria-label="Пауза"></button>
+      <div id="level-name"></div>
+      <div class="score">Счёт<b id="score">0</b></div>
+    </header>
+    <section class="panel">
+      <div id="moves"><b></b>ходов</div>
+      <div id="goals"></div>
+    </section>
+    <div class="board-wrap"><div id="board"></div><div id="combo" aria-hidden="true"></div></div>
+    <div id="helper"><div class="who"></div><p aria-live="polite"></p></div>
+    <footer class="tray"><div class="tray-top"><span>Бустеры</span><div id="purse" aria-label="Монеты"></div></div><div id="boosters"></div></footer>
+  </main>
+
+  <div id="modal" hidden></div>
+  <div id="dialogue" hidden>
+    <button class="skip">Пропустить</button>
+    <div class="portrait"></div>
+    <div class="bubble"><b class="speaker"></b><p class="line" aria-live="polite"></p><button class="btn play next">Далее</button></div>
+  </div>
+  <div id="fx" aria-hidden="true"><canvas id="board-fx"></canvas></div>
+</div>
+
+<!-- Обычные скрипты (не ES-модули), чтобы игра открывалась двойным кликом по index.html -->
+<script src="js/config/placeholders.js"></script>
+<script src="js/config/assets.js"></script>
+<script src="js/config/levels.js"></script>
+<script src="js/config/guests.js"></script>
+<script src="js/config/meta.js"></script>
+<script src="js/config/dialogues.js"></script>
+<script src="js/config/shop.js"></script>
+<script src="js/core/storage.js"></script>
+<script src="js/core/board.js"></script>
+<script src="js/ui/dom.js"></script>
+<script src="js/fx/engine.js"></script>
+<script src="js/fx/bakery-fx.js"></script>
+<script src="js/fx/board-skin.js"></script>
+<script src="js/ui/fx.js"></script>
+<script src="js/ui/overlays.js"></script>
+<script src="js/ui/bakery.js"></script>
+<script src="js/ui/match.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
